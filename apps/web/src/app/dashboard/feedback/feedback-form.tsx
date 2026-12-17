@@ -16,12 +16,20 @@ interface FeedbackResponse {
 
 interface Props {
   userEmail: string | null;
+  /** Set when the profile page refused this iD: pre-fills a help request. */
+  claimedOrcidId: string | null;
 }
 
-export function FeedbackForm({ userEmail }: Props) {
-  const [selectedType, setSelectedType] = useState<FeedbackType | null>(null);
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
+export function FeedbackForm({ userEmail, claimedOrcidId }: Props) {
+  const [selectedType, setSelectedType] = useState<FeedbackType | null>(
+    claimedOrcidId ? 'bug_report' : null,
+  );
+  const [title, setTitle] = useState(
+    claimedOrcidId ? 'My ORCID iD is linked to another account' : '',
+  );
+  const [description, setDescription] = useState(
+    claimedOrcidId ? `My ORCID iD is ${claimedOrcidId}.\n` : '',
+  );
   const [email, setEmail] = useState(userEmail ?? '');
   const [useCustomEmail, setUseCustomEmail] = useState(false);
   const [shareEmail, setShareEmail] = useState(true);
