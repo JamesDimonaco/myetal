@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import { HostAnalytics } from '@/components/host-analytics';
 import { Providers } from './providers';
 
 // Default (root) viewport — most routes get the dark-mode toggle, so both
@@ -59,6 +60,7 @@ export default function RootLayout({
       </head>
       <body className="min-h-full bg-paper text-ink">
         <Providers>{children}</Providers>
+        <HostAnalytics />
       </body>
     </html>
   );

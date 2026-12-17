@@ -17,7 +17,7 @@ export default function PrivacyPage() {
         <h1 className="mt-8 font-serif text-3xl leading-tight tracking-tight text-ink sm:text-4xl">
           Privacy Policy
         </h1>
-        <p className="mt-4 text-sm text-ink-muted">Last updated: 12 November 2026</p>
+        <p className="mt-4 text-sm text-ink-muted">Last updated: 18 December 2026</p>
 
         <div className="mt-8 space-y-6 text-base leading-relaxed text-ink">
           <section>
@@ -109,6 +109,14 @@ export default function PrivacyPage() {
                 <strong>PostHog</strong>{' '}&mdash; product analytics. See
                 Cookies below for what it records before and after you accept
                 the cookie banner.
+              </li>
+              <li>
+                <strong>Vercel Web Analytics</strong>{' '}&mdash; cookieless page
+                view counts. It records the page address, the referring site,
+                your country and city, and your device, operating system and
+                browser. Visitors are counted with a code made from the request,
+                discarded after 24 hours, and visits are not tied to your IP
+                address.
               </li>
             </ul>
             <p className="mt-2">
