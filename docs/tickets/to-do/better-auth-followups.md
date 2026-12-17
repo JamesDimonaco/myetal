@@ -40,7 +40,7 @@ The other items (mobile sign-out server-session invalidation, JWT-in-mobile-URL 
 
 For ORCID: same shape via the `genericOAuth` plugin's link helper (verify exact API surface against BA's current docs — the spike notes show `genericOAuth` is a marker plugin; the link path may need to be hand-rolled with `auth.api.signInOAuth2` + an existing-session header).
 
-**ORCID-specific consideration:** the existing `assertOrcidIdNotClaimedElsewhere` hijack-guard at `apps/web/src/lib/auth-orcid-claim.ts` runs in `mapProfileToUser`. The link path goes through the same callback. The guard should still permit the link if the ORCID iD doesn't conflict (it's the user's own iD they're linking) but throw if it does. Re-test with the linked-account shape — Phase 5's test only covered the sign-in path.
+**ORCID-specific consideration:** `mapOrcidProfileToUser` also runs on the link path, and it is written for sign-in. It takes the iD off the row of the user who is linking, and it may swap in a placeholder email, which BA then rejects as `email_doesn't_match`. The link flow must set `users.orcid_id` on the linking user and allow a different email (`allowDifferentEmails`). It must also decide what to do when the iD already belongs to a second account of the same person.
 
 **UI surfaces (web only for v1; mobile follows in #6 below):**
 - New section on `apps/web/src/app/dashboard/profile/page.tsx`: "Connected accounts."
@@ -52,7 +52,7 @@ For ORCID: same shape via the `genericOAuth` plugin's link helper (verify exact 
 **Triggers / dependencies:**
 - Better Auth's link API: confirm `linkSocial` works with `socialProviders` (Google + GitHub built-in).
 - Better Auth's `genericOAuth` link path: hand-roll if needed.
-- ORCID hijack-guard re-test for the link callback shape.
+- ORCID link callback: see the consideration above.
 
 ---
 
@@ -124,16 +124,6 @@ Same as #1 but on the mobile profile screen. Lower priority because mobile users
 
 ---
 
-### 8. Mobile-side ORCID hijack error surfacing
-
-**What:** When a mobile ORCID hijack attempt is caught, the redirect lands on the **web** `/sign-in?error=...` page, not on the mobile sign-in screen. User sees a web error page in the in-app browser instead of an inline mobile error.
-
-**Fix:** route the hijack error through `/auth/mobile-bounce?error=...` so the deep-link surfaces it inline on the mobile sign-in screen. Mobile already has the `describeAuthError` mapping (Phase 5).
-
-**Effort:** ~2 lines + a deep-link param.
-
----
-
 ### 9. ORCID-private-email recovery flow
 
 **What:** When an ORCID user keeps their email private, our `mapProfileToUser`
@@ -189,7 +179,7 @@ Ship `uv add --dev types-cachetools types-boto3 types-qrcode` (or local stubs) a
 - [ ] `linkSocial` (GitHub) works on web — same.
 - [ ] ORCID link works on web (likely via genericOAuth's link path or hand-rolled).
 - [ ] Disconnect path works for any non-last provider; refuses to remove the last auth method.
-- [ ] ORCID hijack-guard still blocks malicious link attempts on the linked-account shape (regression test added).
+- [ ] ORCID link flow has an end-to-end test next to the sign-in ones.
 - [ ] Mobile sign-out actually invalidates BA's server-side session row (item #4).
 - [ ] Bounce page exchange-code in place; `?token=` removed from deep links (item #3).
 - [ ] Profile UI shows linked-providers state with friendly status text.
@@ -205,7 +195,7 @@ Ship `uv add --dev types-cachetools types-boto3 types-qrcode` (or local stubs) a
 2. **Then:** item #4 (mobile sign-out hardening) — small, security-relevant.
 3. **Then:** item #3 (exchange-code refactor) — security-relevant, ~1 day.
 4. **Then:** item #2 (mobile mirror) — UX completion.
-5. **Last:** items #5, #6, #7, #8, #9 — small, ship together when convenient.
+5. **Last:** items #5, #6, #7, #9 — small, ship together when convenient.
 
 ---
 

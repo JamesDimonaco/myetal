@@ -300,7 +300,7 @@ export function useAuth() {
       const parsed = new URL(result.url);
       // The bounce page passes the JWT in the query string (deep links don't
       // preserve fragments reliably across iOS/Android schemes). It also
-      // surfaces an `error` param for things like ORCID hijack-hardening.
+      // surfaces an `error` param.
       const error = parsed.searchParams.get('error');
       if (error) throw new Error(error);
       const token = parsed.searchParams.get('token');

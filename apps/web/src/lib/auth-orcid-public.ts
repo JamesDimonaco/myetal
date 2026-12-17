@@ -12,7 +12,7 @@
  *
  * The fetch is best-effort: any failure (404, network, malformed JSON,
  * no public email) returns ``null`` and the caller falls back to the
- * synthesised ``${orcidId}@orcid.invalid`` placeholder. Sign-in must
+ * synthesised ``@orcid.invalid`` placeholder. Sign-in must
  * never be blocked by ORCID API trouble.
  *
  * Sandbox toggle mirrors ``ORCID_USE_SANDBOX`` in ``./auth.ts``;

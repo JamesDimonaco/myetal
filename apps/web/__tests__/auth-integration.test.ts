@@ -20,8 +20,8 @@
  *   • OAuth account write path via BA's internal
  *     ``handleOAuthUserInfo`` — assert ``users`` row + ``account`` row
  *     both exist with right fields.
- *   • ORCID ``mapProfileToUser`` shaping — name/email fallbacks and the
- *     ``OrcidIdAlreadyLinkedError`` hijack guard.
+ *   • ORCID ``mapProfileToUser`` shaping — name/email fallbacks.
+ *   • ORCID sign-in end to end — which account it opens.
  *
  * Where this runs:
  *   ✓ Local dev (assumes Docker daemon + ``uv`` on PATH).
@@ -41,11 +41,13 @@ import { spawnSync } from 'node:child_process';
 
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
   expect,
   it,
+  vi,
 } from 'vitest';
 
 import { startMigratedPostgres, type MigratedPostgres } from './postgres-fixture';
@@ -64,12 +66,10 @@ let pg: MigratedPostgres;
 type AuthModule = typeof import('@/lib/auth');
 type DbModule = typeof import('@/lib/db');
 type SchemaModule = typeof import('@/lib/db-schema');
-type ClaimModule = typeof import('@/lib/auth-orcid-claim');
 
 let authModule: AuthModule;
 let dbModule: DbModule;
 let schemaModule: SchemaModule;
-let claimModule: ClaimModule;
 
 beforeAll(async () => {
   pg = await startMigratedPostgres();
@@ -80,7 +80,6 @@ beforeAll(async () => {
   authModule = await import('@/lib/auth');
   dbModule = await import('@/lib/db');
   schemaModule = await import('@/lib/db-schema');
-  claimModule = await import('@/lib/auth-orcid-claim');
 }, 180_000);
 
 afterAll(async () => {
@@ -452,110 +451,191 @@ runOrSkip('Better Auth ↔ Postgres integration', () => {
   });
 
   // -------------------------------------------------------------------
-  // 5d. mapOrcidProfileToUser OAuth-priority link — iD already on a
-  // user row (manual-entry / legacy-backfill shape, no matching
-  // ``account`` row): the OAuth-completing user IS the legitimate
-  // owner of the iD, so we insert the missing ``account`` row pointing
-  // at the existing user row and let the OAuth flow proceed. Two prod
-  // users got locked out by the previous "throw" behaviour; this test
-  // pins the new contract.
-  // -------------------------------------------------------------------
-  it('mapOrcidProfileToUser links OAuth iD to existing user row claiming it', async () => {
-    const { mapOrcidProfileToUser } = authModule;
-    const { users, account } = schemaModule;
-    const { db } = dbModule;
-    const { randomUUID } = await import('node:crypto');
-    const { and, eq } = await import('drizzle-orm');
-
-    const claimedOrcidId = '0000-0001-2345-9999';
-    const existingUserId = randomUUID();
-
-    // Seed a user that already claims the iD via the manual-entry
-    // path: ``users.orcid_id`` is set, NO matching ``account`` row.
-    await db.insert(users).values({
-      id: existingUserId,
-      name: 'Original Claimant',
-      email: 'original@example.com',
-      emailVerified: false,
-      orcidId: claimedOrcidId,
-    });
-
-    // The legitimate ORCID owner completes OAuth and arrives at
-    // mapProfileToUser. Should NOT throw — the OAuth round-trip is
-    // proof of ownership, so we attach the iD to the existing user
-    // row by inserting the missing ``account`` row.
-    const result = await mapOrcidProfileToUser({
-      sub: claimedOrcidId,
-      email: 'real-orcid-owner@example.com',
-      name: 'Real Owner',
-    });
-    expect(result.orcidId).toBe(claimedOrcidId);
-
-    // The link row now exists and points at the original user — BA's
-    // subsequent ``(providerId, accountId)`` lookup will find it and
-    // sign that user in to their existing row.
-    const linkRow = await db
-      .select({ userId: account.userId })
-      .from(account)
-      .where(
-        and(
-          eq(account.providerId, 'orcid'),
-          eq(account.accountId, claimedOrcidId),
-        ),
-      )
-      .limit(1);
-    expect(linkRow).toHaveLength(1);
-    expect(linkRow[0]!.userId).toBe(existingUserId);
-  });
-
-  // -------------------------------------------------------------------
-  // 5e. Re-login carve-out: same user, same iD, with a matching
-  // ``account`` row — the guard MUST allow the OAuth flow to proceed.
-  // -------------------------------------------------------------------
-  it('mapOrcidProfileToUser allows re-login when account row already exists', async () => {
-    const { mapOrcidProfileToUser } = authModule;
-    const { users, account } = schemaModule;
-    const { db } = dbModule;
-    const { randomUUID } = await import('node:crypto');
-
-    const orcidIdReLogin = '0000-0001-2345-8888';
-    const userId = randomUUID();
-
-    await db.insert(users).values({
-      id: userId,
-      name: 'Returning User',
-      email: 'returning@example.com',
-      emailVerified: true,
-      orcidId: orcidIdReLogin,
-    });
-
-    await db.insert(account).values({
-      id: randomUUID(),
-      accountId: orcidIdReLogin,
-      providerId: 'orcid',
-      userId,
-    });
-
-    // No throw — second ORCID sign-in is a no-op for the guard.
-    const result = await mapOrcidProfileToUser({
-      sub: orcidIdReLogin,
-      email: 'returning@example.com',
-      name: 'Returning User',
-    });
-    expect(result.orcidId).toBe(orcidIdReLogin);
-  });
-
-  // -------------------------------------------------------------------
-  // 6. OrcidIdAlreadyLinkedError class — error class export sanity.
+  // 6. ORCID sign-in, end to end through Better Auth's own callback.
+  // Only ORCID's servers are faked.
   //
-  // Cheap insurance against a future "let's rename the error class"
-  // refactor that would break the catch sites in app/sign-in.
+  // ``users.orcid_id`` can be typed by hand, so it is a claim. Only the
+  // ORCID ``account`` row, which OAuth writes, proves who owns an iD.
   // -------------------------------------------------------------------
-  it('OrcidIdAlreadyLinkedError exports the expected code', () => {
-    const { OrcidIdAlreadyLinkedError } = claimModule;
-    const err = new OrcidIdAlreadyLinkedError('0000-0001-2345-6789');
-    expect(err.code).toBe('orcid_already_linked');
-    expect(err.name).toBe('OrcidIdAlreadyLinkedError');
-    expect(err.message).toContain('0000-0001-2345-6789');
+  describe('ORCID sign-in', () => {
+    const ORCID_ID = '0000-0001-2345-9999';
+    const PASSWORD = 'correct-horse-battery-staple';
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    /** Complete an ORCID sign-in as the owner of ``ORCID_ID``. */
+    async function signInWithOrcid(publicEmail: string | null = null) {
+      vi.stubGlobal('fetch', async (input: string | URL | Request) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url.endsWith('/.well-known/openid-configuration')) {
+          return Response.json({
+            authorization_endpoint: 'https://orcid.org/oauth/authorize',
+            token_endpoint: 'https://orcid.org/oauth/token',
+            userinfo_endpoint: 'https://orcid.org/oauth/userinfo',
+          });
+        }
+        if (url.endsWith('/oauth/token')) {
+          return Response.json({ access_token: 'token', token_type: 'bearer' });
+        }
+        if (url.endsWith('/oauth/userinfo')) {
+          return Response.json({ sub: ORCID_ID, name: 'Real Owner' });
+        }
+        if (url.endsWith(`/${ORCID_ID}/record`)) {
+          const email = publicEmail
+            ? [{ email: publicEmail, visibility: 'public', verified: true }]
+            : [];
+          return Response.json({ person: { emails: { email } } });
+        }
+        throw new Error(`unexpected fetch: ${url}`);
+      });
+
+      const { auth } = authModule;
+      const base = 'http://localhost:3000';
+      const started = await auth.handler(
+        new Request(`${base}/api/auth/sign-in/oauth2`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', origin: base },
+          body: JSON.stringify({
+            providerId: 'orcid',
+            callbackURL: '/dashboard',
+          }),
+        }),
+      );
+      const { url } = (await started.json()) as { url: string };
+      const state = new URL(url).searchParams.get('state');
+      const finished = await auth.handler(
+        new Request(
+          `${base}/api/auth/oauth2/callback/orcid?code=code&state=${state}`,
+          { headers: { cookie: cookiesFrom(started) } },
+        ),
+      );
+      const signedIn = await auth.api.getSession({
+        headers: new Headers({ cookie: cookiesFrom(finished) }),
+      });
+      return {
+        location: finished.headers.get('location'),
+        userId: signedIn?.user.id ?? null,
+      };
+    }
+
+    function cookiesFrom(res: Response): string {
+      return res.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ');
+    }
+
+    /** A password user who typed ``ORCID_ID`` into their own profile. */
+    async function createClaimant(email: string) {
+      const { user } = await authModule.auth.api.signUpEmail({
+        body: { email, password: PASSWORD, name: 'Claimant' },
+      });
+      await setOrcidId(user.id, ORCID_ID);
+      return user.id;
+    }
+
+    async function setOrcidId(userId: string, orcidId: string | null) {
+      const { users } = schemaModule;
+      const { eq } = await import('drizzle-orm');
+      await dbModule.db
+        .update(users)
+        .set({ orcidId, lastOrcidSyncAt: orcidId ? new Date() : null })
+        .where(eq(users.id, userId));
+    }
+
+    async function getUser(userId: string) {
+      const { users } = schemaModule;
+      const { eq } = await import('drizzle-orm');
+      const [row] = await dbModule.db
+        .select()
+        .from(users)
+        .where(eq(users.id, userId));
+      return row!;
+    }
+
+    it('never opens an account that only claims the iD', async () => {
+      const claimantId = await createClaimant('claimant@example.com');
+      const before = await getUser(claimantId);
+
+      const { userId, location } = await signInWithOrcid();
+
+      expect(location).toBe('/dashboard');
+      expect(userId).toBeTruthy();
+      expect(userId).not.toBe(claimantId);
+      expect((await getUser(userId!)).orcidId).toBe(ORCID_ID);
+
+      // The claim goes, and nothing else on the row changes.
+      expect(await getUser(claimantId)).toEqual({
+        ...before,
+        orcidId: null,
+        lastOrcidSyncAt: null,
+      });
+    });
+
+    it('does not lock out an honest user who typed their own iD', async () => {
+      // Their ORCID record shows the same email as their first account.
+      const email = 'honest@example.com';
+      const firstAccountId = await createClaimant(email);
+
+      const { userId, location } = await signInWithOrcid(email);
+      expect(location).toBe('/dashboard');
+      expect(userId).toBeTruthy();
+      expect(userId).not.toBe(firstAccountId);
+
+      // The first account still opens the way it always did.
+      const again = await authModule.auth.api.signInEmail({
+        body: { email, password: PASSWORD },
+      });
+      expect(again.user.id).toBe(firstAccountId);
+    });
+
+    it('cannot be blocked by someone holding the placeholder email', async () => {
+      const squatterId = await createClaimant(`${ORCID_ID}@orcid.invalid`);
+
+      const { userId, location } = await signInWithOrcid();
+
+      expect(location).toBe('/dashboard');
+      expect(userId).toBeTruthy();
+      expect(userId).not.toBe(squatterId);
+    });
+
+    it("never writes the owner's email onto a claiming row", async () => {
+      const placeholder = `${ORCID_ID}@orcid.invalid`;
+      const claimantId = await createClaimant(placeholder);
+
+      const { userId } = await signInWithOrcid('owner@example.com');
+
+      expect((await getUser(claimantId)).email).toBe(placeholder);
+      expect((await getUser(userId!)).email).toBe('owner@example.com');
+    });
+
+    it('returns a linked user to the same account and fills in their email', async () => {
+      const first = await signInWithOrcid();
+      expect((await getUser(first.userId!)).email).toBe(
+        `${ORCID_ID}@orcid.invalid`,
+      );
+
+      const second = await signInWithOrcid('owner@example.com');
+
+      expect(second.userId).toBe(first.userId);
+      const row = await getUser(first.userId!);
+      expect(row.orcidId).toBe(ORCID_ID);
+      expect(row.email).toBe('owner@example.com');
+    });
+
+    it('signs a linked user in when another row has since claimed their iD', async () => {
+      const owner = await signInWithOrcid();
+      await setOrcidId(owner.userId!, null);
+      const claimantId = await createClaimant('claimant@example.com');
+
+      const again = await signInWithOrcid();
+
+      expect(again.userId).toBe(owner.userId);
+      expect((await getUser(claimantId)).orcidId).toBeNull();
+      // The owner removed the iD from their profile, so it stays removed.
+      expect((await getUser(owner.userId!)).orcidId).toBeNull();
+    });
   });
 });

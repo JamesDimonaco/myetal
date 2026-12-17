@@ -149,7 +149,7 @@ Each row should produce the expected outcome with no console errors:
 | 2 | Web | Sign in via Google (existing client) | Same; OAuth callback succeeds, `account` row created with `providerId='google'` |
 | 3 | Web | Sign in via GitHub | Same |
 | 4 | Web | Sign in via ORCID | Same; `users.orcid_id` populated |
-| 5 | Web | ORCID hijack: sign up user A with ORCID iD X, sign up user B (no ORCID), B tries ORCID-X | Redirect to `/sign-in?error=orcid_already_linked` |
+| 5 | Web | User A types ORCID iD X into their profile, then the owner of X signs in with ORCID | The owner gets their own account with iD X. User A keeps everything except the iD. |
 | 6 | Web | Password reset → check email arrives via Resend | Reset email lands at the user's inbox from `noreply@myetal.app` |
 | 7 | Web | Email verification email arrives on signup | Same |
 | 8 | Mobile | Email sign-in (assuming Expo Go quirk fixed by then) | Land on home, JWT stored in secure-store |

@@ -9,8 +9,8 @@
  * Phase 3 wires:
  * * ``socialProviders`` — Google + GitHub.
  * * ``genericOAuth`` plugin — ORCID (sandbox toggle via
- *   ``ORCID_USE_SANDBOX``). Hijack-hardening from the legacy
- *   ``services/oauth.py`` lives in ``./auth-orcid-claim.ts``.
+ *   ``ORCID_USE_SANDBOX``). Who owns an iD is settled in
+ *   ``./auth-orcid-claim.ts``.
  * * ``emailAndPassword.sendResetPassword`` — Resend transactional mail.
  * * ``emailVerification`` — soft v1 (sent, not gated).
  * * ``trustedOrigins`` — localhost in dev, ``BETTER_AUTH_URL`` in prod.
@@ -25,7 +25,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { genericOAuth, jwt } from 'better-auth/plugins';
 import { Resend } from 'resend';
 
-import { ensureOrcidAccountForExistingUser } from './auth-orcid-claim';
+import { pickOrcidSignUpEmail, settleOrcidOwnership } from './auth-orcid-claim';
 import { fetchPublicOrcidEmail } from './auth-orcid-public';
 import { db } from './db';
 import { account, jwks, session, users, verification } from './db-schema';
@@ -247,9 +247,9 @@ export const auth = betterAuth({
     // an ORCID account whose email happens to match a MyEtAl user
     // could otherwise grab their account by signing in via ORCID.
     //
-    // Effect on UX: a fresh ORCID/Google/GitHub sign-in attempt for an
-    // email that already exists under a different sign-in method
-    // returns the BA error code ``account_not_linked`` and lands on
+    // Effect on UX: a fresh Google/GitHub sign-in attempt for an email
+    // that already exists under a different sign-in method returns the
+    // BA error code ``account_not_linked`` and lands on
     // ``/sign-in?error=account_not_linked``. The user must sign in
     // with their existing method first, then add the second method
     // from a profile screen (a future ticket — see Phase 6 prereqs in
@@ -375,9 +375,6 @@ export const auth = betterAuth({
           // works are fetched separately via services/orcid_client.py against
           // the public ORCID API.
           scopes: ['openid', '/authenticate'],
-          // Hijack-hardening: refuse to sign in if the returned ORCID iD
-          // is already linked to another user. Throwing here aborts the
-          // OAuth chain before BA writes a row.
           mapProfileToUser: mapOrcidProfileToUser,
         },
       ],
@@ -386,20 +383,11 @@ export const auth = betterAuth({
 });
 
 /**
- * Pure shaping function for the ORCID OAuth profile.
+ * Shape the ORCID OAuth profile into the fields Better Auth writes to a
+ * new user.
  *
- * Extracted so the integration tests can exercise the email-fallback
- * (``${orcidId}@orcid.invalid``), name-fallback (ORCID iD as the
- * display name), and OAuth-priority-link (``ensureOrcidAccountForExistingUser``)
- * paths directly without spinning a full OAuth round trip.
- *
- * Side effect: calls :func:`ensureOrcidAccountForExistingUser`, which
- * reads from the ``users`` and ``account`` tables and may INSERT a
- * missing ``account`` row to attach the OAuth-completing ORCID iD to
- * an existing user row that already claims it (manual-entry / legacy
- * shapes). The integration tests stand the DB up first and then call
- * this; production calls it via the ``genericOAuth``
- * ``mapProfileToUser`` callback.
+ * Runs after ORCID has proved who is signing in and before Better Auth
+ * looks up or creates the user, so it also settles who holds the iD.
  */
 export async function mapOrcidProfileToUser(
   profile: Record<string, unknown>,
@@ -415,7 +403,7 @@ export async function mapOrcidProfileToUser(
   // `claims_supported` discovery list omits it. Public email visibility
   // is reachable only through the public REST API at
   // `/v3.0/{id}/record`. Fetch it best-effort; on failure we fall back
-  // to the `.invalid` placeholder below. Sign-in must not block on
+  // to a `.invalid` placeholder. Sign-in must not block on
   // ORCID's public API.
   const emailFromProfile =
     typeof profile.email === 'string' && profile.email.length > 0
@@ -425,17 +413,15 @@ export async function mapOrcidProfileToUser(
     !emailFromProfile && orcidId ? await fetchPublicOrcidEmail(orcidId) : null;
 
   if (orcidId) {
-    await ensureOrcidAccountForExistingUser(orcidId, publicEmail);
+    await settleOrcidOwnership(orcidId, publicEmail);
   }
 
-  // BA requires email (NOT NULL + UNIQUE on the users row). Order of
-  // preference: real email from OIDC claim → public REST API → synthesized
-  // `.invalid` placeholder (RFC 2606-reserved, non-deliverable, no
-  // collisions with real addresses).
-  const email =
-    emailFromProfile ??
-    publicEmail ??
-    (orcidId ? `${orcidId}@orcid.invalid` : undefined);
+  // Better Auth ignores this for a linked user: it finds them by their
+  // ORCID ``account`` row.
+  const realEmail = emailFromProfile ?? publicEmail;
+  const email = orcidId
+    ? await pickOrcidSignUpEmail(orcidId, realEmail)
+    : (realEmail ?? undefined);
   // ORCID's `given_name` + `family_name` come back separately when
   // present; combine into a single display name. Fall back to the
   // ORCID iD itself if the user has both first + last name set to

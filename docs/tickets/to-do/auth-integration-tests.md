@@ -34,7 +34,7 @@ Goal: catch field-mapping / schema / generator bugs at PR time, not at deploy ti
 - `POST /api/auth/sign-in/email` → assert `session` row exists, JWT mints with `sub`/`email`/`is_admin` claims
 - OAuth callback simulation (mock Google's response) → assert `account` row created with right `providerId`, `accountId`, `userId`
 - `GET /api/auth/get-session` with cookie → assert returns the user object with all camelCase fields populated
-- ORCID hijack guard: pre-seed user with `orcidId='X'` → simulate ORCID OAuth from a different user → assert `OrcidIdAlreadyLinked` thrown
+- ORCID sign-in end to end: a typed iD never decides which account opens (done, see `auth-integration.test.ts`)
 
 **Where it runs**: GitHub Actions on every PR touching `apps/web/**` or `apps/api/alembic/**`. ~30 sec per run.
 
