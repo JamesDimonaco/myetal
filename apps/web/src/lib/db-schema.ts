@@ -41,7 +41,7 @@ import {
 // and ``20260508_1300_0016_better_auth_cutover.py``). Better Auth
 // always provides the id explicitly via its
 // ``advanced.database.generateId`` override in ``./auth.ts``; any
-// drizzle code that bypasses BA (the ORCID hijack-guard queries, future
+// drizzle code that bypasses BA (the ORCID ownership queries, future
 // admin tooling) MUST also provide an ``id``. Declaring
 // ``.defaultRandom()`` here would tell drizzle the DB will fill the id
 // in, which it won't — INSERTs without an explicit id then fail at

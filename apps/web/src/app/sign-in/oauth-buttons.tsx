@@ -23,10 +23,7 @@ function safeReturnTo(raw: string | null): string {
  *
  * Google and GitHub use BA's built-in social provider client; ORCID
  * uses the genericOAuth client which redirects to
- * ``/api/auth/sign-in/oauth2`` with ``providerId=orcid``. The hijack-
- * claim error from the genericOAuth flow lands back at
- * ``/sign-in?error=...``; the parent server page displays the friendly
- * copy.
+ * ``/api/auth/sign-in/oauth2`` with ``providerId=orcid``.
  */
 export function OAuthButtons({
   returnTo: rawReturnTo,

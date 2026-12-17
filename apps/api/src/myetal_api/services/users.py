@@ -24,13 +24,7 @@ from myetal_api.models import User
 
 
 class OrcidIdAlreadyLinked(Exception):
-    """The ORCID iD is already linked to another user.
-
-    Renamed from ``OrcidIdAlreadyClaimed`` (the legacy
-    ``services/auth.py`` name) — the new name matches the OAuth-side
-    error in ``apps/web/src/lib/auth-orcid-claim.ts`` so the error
-    contract is consistent across the manual-entry and OAuth paths.
-    """
+    """The ORCID iD is already linked to another user."""
 
 
 class UserNotFound(Exception):
@@ -39,6 +33,9 @@ class UserNotFound(Exception):
 
 async def set_user_orcid_id(db: AsyncSession, user_id: uuid.UUID, orcid_id: str | None) -> User:
     """Set or clear ``orcid_id`` for a user.
+
+    The iD is self-declared, not proven. Never use it to decide who may
+    open an account; see ``apps/web/src/lib/auth-orcid-claim.ts``.
 
     Format is assumed pre-validated by the schema layer (see
     ``schemas/user.py::OrcidIdUpdate``). Raises

@@ -531,9 +531,9 @@ green, run a quick ORCID end-to-end against a known-good iD on the
 3. **Manual entry.** As a different user (no ORCID), `PATCH /me/orcid`
    with another sandbox iD. Confirm 200 + iD set + `last_orcid_sync_at
    IS NULL`.
-4. **Hijack guard.** Try to sign in via ORCID using the iD already on
-   user (1)'s row from a fresh browser/session. Expect a redirect to
-   `/sign-in?error=orcid_already_linked` and NO duplicate user row.
+4. **Typed iD.** Sign in via ORCID as the owner of the iD typed in step
+   3. Expect a new user row that holds the iD, and the step 3 user left
+   in place without it.
 
 The full Phase 5 smoke matrix lives in
 `docs/tickets/done/better-auth-orcid-flow.md`.

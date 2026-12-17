@@ -37,17 +37,9 @@ type Mode = 'signin' | 'signup';
  *   the bounce page passes ``?error=<code>`` through which becomes
  *   the message.
  */
-const ORCID_HIJACK_ERROR_CODES = new Set([
-  'orcid_already_linked',
-  'OrcidIdAlreadyLinkedError',
-]);
-
 function describeAuthError(raw: string): string {
   const code = raw.trim();
   if (!code) return 'Something went wrong — try again.';
-  if (ORCID_HIJACK_ERROR_CODES.has(code)) {
-    return 'This ORCID iD is already linked to another account. Sign in with that account instead.';
-  }
   switch (code) {
     case 'invalid_credentials':
     case 'INVALID_EMAIL_OR_PASSWORD':

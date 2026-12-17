@@ -4,11 +4,6 @@ import { Suspense } from 'react';
 import { AuthEmailSection } from './auth-email-section';
 import { OAuthButtons } from './oauth-buttons';
 
-const ORCID_HIJACK_ERROR_CODES = new Set([
-  'orcid_already_linked',
-  'OrcidIdAlreadyLinkedError',
-]);
-
 function pickFirst(value: string | string[] | undefined): string | null {
   if (Array.isArray(value)) return value[0] ?? null;
   return value ?? null;
@@ -21,9 +16,6 @@ function safeShareCode(raw: string | null): string | null {
 
 function describeError(code: string | null): string | null {
   if (!code) return null;
-  if (ORCID_HIJACK_ERROR_CODES.has(code)) {
-    return 'This ORCID iD is already linked to another account. Sign in with that account instead.';
-  }
   // Common BA error codes worth surfacing in plain English. Anything
   // we don't recognise gets shown raw — better than silent.
   switch (code) {
