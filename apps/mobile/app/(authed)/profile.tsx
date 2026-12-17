@@ -34,6 +34,8 @@ const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
   { value: 'system', label: 'System' },
 ];
 
+const ORCID_CONFLICT_ERROR = 'That ORCID iD is already linked to another account.';
+
 // Format used by orcid.org and the backend (4 groups of 4, last char may be X).
 const ORCID_REGEX = /^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/;
 
@@ -134,7 +136,7 @@ export default function ProfileScreen() {
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.status === 409) {
-          setOrcidError('That ORCID iD is already linked to another account.');
+          setOrcidError(ORCID_CONFLICT_ERROR);
         } else if (err.status === 422) {
           setOrcidError(
             "That doesn't look like a valid ORCID iD. Use the format 0000-0000-0000-0000 (last digit may be X).",
@@ -282,7 +284,10 @@ export default function ProfileScreen() {
 
             <TextInput
               value={orcidDraft}
-              onChangeText={setOrcidDraft}
+              onChangeText={(value) => {
+                setOrcidDraft(value);
+                setOrcidError(null);
+              }}
               autoCapitalize="characters"
               autoCorrect={false}
               placeholder="0000-0000-0000-0000"
@@ -296,6 +301,17 @@ export default function ProfileScreen() {
 
             {orcidError ? (
               <Text style={[styles.orcidError, { color: '#B00020' }]}>{orcidError}</Text>
+            ) : null}
+            {orcidError === ORCID_CONFLICT_ERROR ? (
+              <Pressable
+                accessibilityRole="link"
+                onPress={() =>
+                  router.push({ pathname: '/feedback', params: { orcid: trimmedOrcid } })
+                }
+                hitSlop={8}
+              >
+                <Text style={[styles.orcidExplainer, { color: c.text }]}>Ask us to help</Text>
+              </Pressable>
             ) : null}
 
             {orcidButtonMode !== 'none' ? (

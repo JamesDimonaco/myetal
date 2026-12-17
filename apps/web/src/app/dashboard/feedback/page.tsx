@@ -7,7 +7,17 @@ import { PageHeader } from '@/components/ui/page-header';
 export const metadata = { title: 'Send us feedback' };
 export const dynamic = 'force-dynamic';
 
-export default async function FeedbackPage() {
+const ORCID_REGEX = /^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/;
+
+export default async function FeedbackPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ orcid?: string | string[] }>;
+}) {
+  const { orcid } = await searchParams;
+  const claimedOrcidId =
+    typeof orcid === 'string' && ORCID_REGEX.test(orcid) ? orcid : null;
+
   let userEmail: string | null = null;
 
   try {
@@ -28,7 +38,7 @@ export default async function FeedbackPage() {
         title="Send us feedback"
         description="Help us make MyEtAl better for your research. Every submission is read by a real human."
       />
-      <FeedbackForm userEmail={userEmail} />
+      <FeedbackForm userEmail={userEmail} claimedOrcidId={claimedOrcidId} />
     </div>
   );
 }

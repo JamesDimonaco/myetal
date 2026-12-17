@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 
 import { OrcidIcon } from '@/components/orcid-icon';
@@ -199,6 +200,17 @@ export function OrcidSection({ initialOrcidId }: Props) {
           {error ? (
             <p id="orcid-id-error" className="text-sm text-danger" role="alert">
               {error}
+              {error === ORCID_CONFLICT_ERROR ? (
+                <>
+                  {' '}
+                  <Link
+                    href={`/dashboard/feedback?orcid=${trimmed}`}
+                    className="underline underline-offset-2"
+                  >
+                    Ask us to help
+                  </Link>
+                </>
+              ) : null}
             </p>
           ) : null}
 

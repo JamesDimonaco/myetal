@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, Stack } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -27,14 +27,27 @@ interface FeedbackResponse {
   message: string;
 }
 
+/** ``orcid`` is set when the profile screen refused that iD. */
 export default function FeedbackScreen() {
+  const { orcid } = useLocalSearchParams<{ orcid?: string }>();
+  // The tab stays mounted, so the key starts a new form for each iD.
+  return <FeedbackForm key={orcid ?? ''} claimedOrcidId={orcid ?? null} />;
+}
+
+function FeedbackForm({ claimedOrcidId }: { claimedOrcidId: string | null }) {
   const scheme = useColorScheme() ?? 'light';
   const c = Colors[scheme];
   const { user } = useAuth();
 
-  const [selectedType, setSelectedType] = useState<FeedbackType | null>(null);
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
+  const [selectedType, setSelectedType] = useState<FeedbackType | null>(
+    claimedOrcidId ? 'bug_report' : null,
+  );
+  const [title, setTitle] = useState(
+    claimedOrcidId ? 'My ORCID iD is linked to another account' : '',
+  );
+  const [description, setDescription] = useState(
+    claimedOrcidId ? `My ORCID iD is ${claimedOrcidId}.\n` : '',
+  );
   const [email, setEmail] = useState(user?.email ?? '');
   const [useCustomEmail, setUseCustomEmail] = useState(false);
   const [shareEmail, setShareEmail] = useState(true);
