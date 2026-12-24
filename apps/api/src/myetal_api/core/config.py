@@ -97,9 +97,9 @@ class Settings(BaseSettings):
     @field_validator("cors_origins", "admin_emails", mode="before")
     @classmethod
     def _parse_list(cls, v: object) -> object:
+        if isinstance(v, str) and v.lstrip().startswith(("[", '"')):
+            v = json.loads(v)
         if isinstance(v, str):
-            if v.lstrip().startswith("["):
-                return json.loads(v)
             return [item.strip() for item in v.split(",") if item.strip()]
         return v
 

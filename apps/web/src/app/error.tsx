@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import posthog from 'posthog-js';
 import { useEffect } from 'react';
 
@@ -38,12 +37,14 @@ export default function Error({
         >
           Try again
         </button>
-        <Link
+        {/* A full page load, so it also works when the home page is what failed. */}
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+        <a
           href="/"
           className="inline-flex min-h-11 sm:min-h-9 items-center justify-center rounded border border-rule px-4 py-2 sm:py-1.5 text-sm text-ink-muted transition-colors hover:bg-paper-soft hover:text-ink"
         >
           Go to home page
-        </Link>
+        </a>
       </div>
     </div>
   );

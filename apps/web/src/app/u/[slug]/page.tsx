@@ -99,7 +99,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const canonical = `${siteUrl()}/u/${canonicalSlug}`;
 
   return {
-    title: owner.name ?? 'Researcher',
+    title: owner.name || 'Researcher',
     description: owner.name
       ? `Collections published by ${owner.name} on MyEtAl.`
       : undefined,

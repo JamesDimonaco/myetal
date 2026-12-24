@@ -13,6 +13,7 @@ from myetal_api.core.config import Settings
         ("", []),
         ("a@x.com", ["a@x.com"]),
         ("a@x.com, b@x.com", ["a@x.com", "b@x.com"]),
+        ('"a@x.com,b@x.com"', ["a@x.com", "b@x.com"]),
         ('["a@x.com", "b@x.com"]', ["a@x.com", "b@x.com"]),
     ],
 )

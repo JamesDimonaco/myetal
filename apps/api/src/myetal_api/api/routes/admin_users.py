@@ -109,7 +109,7 @@ async def force_sign_out(
     Doesn't touch `account` (federated identity) or `verification`
     (pending email-verify / password-reset tokens). Existing short-lived
     BA JWTs the user already has stay valid until expiry — by design,
-    revocation lists weren't worth the complexity (DEPLOY.md). 15-min
+    revocation lists weren't worth the complexity. 15-min
     JWT TTL is the bound.
 
     Self-sign-out is rejected — an admin's session cookie is what's
