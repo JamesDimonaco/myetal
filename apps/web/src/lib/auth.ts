@@ -170,6 +170,10 @@ export const auth = betterAuth({
 
   trustedOrigins,
 
+  // Without this, a refused Google, GitHub or ORCID sign-in lands on the home
+  // page, which doesn't say what went wrong.
+  onAPIError: { errorURL: `${BA_URL}/sign-in` },
+
   database: drizzleAdapter(db, {
     provider: 'pg',
     // Schema map keys must match BA's internal model name for each

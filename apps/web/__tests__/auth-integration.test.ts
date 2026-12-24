@@ -677,6 +677,18 @@ runOrSkip('Better Auth ↔ Postgres integration', () => {
       expect(row.email).toBe('owner@example.com');
     });
 
+    it('returns to the sign-in page when the provider refuses', async () => {
+      const refused = await authModule.auth.handler(
+        new Request(
+          'http://localhost:3000/api/auth/oauth2/callback/orcid?error=access_denied',
+        ),
+      );
+
+      expect(refused.headers.get('location')).toMatch(
+        /^http:\/\/localhost:3000\/sign-in\?error=access_denied/,
+      );
+    });
+
     it('refuses an owner who was removed', async () => {
       const owner = await signInWithOrcid();
       await removeUser(owner.userId!);
