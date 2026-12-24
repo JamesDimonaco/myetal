@@ -86,7 +86,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   // non-indexable so search engines don't enumerate guessable handles
   // / UUIDs via a generic title.
   if (!resolved?.data.owner) {
-    return { title: 'MyEtAl', robots: { index: false } };
+    return { title: 'Researcher', robots: { index: false } };
   }
 
   const owner = resolved.data.owner;
@@ -99,7 +99,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const canonical = `${siteUrl()}/u/${canonicalSlug}`;
 
   return {
-    title: owner.name ? `${owner.name} — MyEtAl` : 'MyEtAl',
+    title: owner.name ?? 'Researcher',
     description: owner.name
       ? `Collections published by ${owner.name} on MyEtAl.`
       : undefined,

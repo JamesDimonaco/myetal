@@ -9,7 +9,7 @@ Safety rails baked into the routes themselves rather than the UI alone:
 * `soft-delete` is reversible (`users.deleted_at` flip, not a row drop)
 * `force-sign-out` revokes only `session` rows; `account` + BA core
   resources are untouched
-* `send-password-reset` proxies to Better Auth's `/api/auth/forget-password`
+* `send-password-reset` proxies to Better Auth's `/api/auth/request-password-reset`
   rather than minting a token directly — the rate-limit / audit chain
   in BA stays intact (no short-circuit per ticket safety rules)
 """
@@ -276,7 +276,7 @@ async def send_password_reset(
     """Trigger Better Auth's password-reset flow for the target user.
 
     Per ticket safety rules: DO NOT short-circuit by minting a token
-    server-side. Instead we POST to BA's `/api/auth/forget-password`
+    server-side. Instead we POST to BA's `/api/auth/request-password-reset`
     with the user's email; BA mints the verification row + sends the
     Resend email. This keeps BA's rate limit + audit chain intact.
 
@@ -292,12 +292,12 @@ async def send_password_reset(
         )
 
     ba_url = settings.better_auth_url.rstrip("/")
-    forget_url = f"{ba_url}/api/auth/forget-password"
+    reset_url = f"{ba_url}/api/auth/request-password-reset"
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             resp = await client.post(
-                forget_url,
-                json={"email": target.email},
+                reset_url,
+                json={"email": target.email, "redirectTo": "/reset-password"},
                 headers={"Content-Type": "application/json"},
             )
         # BA returns 200 + `{ status: true }` on success, or 200 + a

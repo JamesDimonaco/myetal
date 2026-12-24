@@ -170,7 +170,7 @@ We welcome contributions! Here's how to get involved:
 - **API:** FastAPI, SQLAlchemy 2.x async, Alembic, Postgres, Python 3.13
 - **Web:** Next.js 16, Tailwind CSS, TanStack Query, PostHog
 - **Mobile:** Expo SDK 54, React Native 0.81, TanStack Query, PostHog
-- **Infra:** Docker, Vercel (web), EAS Build (mobile), Raspberry Pi (dev API), Railway (production API — planned)
+- **Infra:** Docker, Vercel (web), EAS Build (mobile), Railway (API and Postgres)
 - **Data:** OpenAlex + Crossref for paper metadata, `pg_trgm` for search
 
 ---

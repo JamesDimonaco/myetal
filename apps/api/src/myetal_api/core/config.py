@@ -1,5 +1,8 @@
+import json
+from typing import Annotated
+
 from pydantic import SecretStr, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 DEV_SECRET_PLACEHOLDER = "dev-secret-change-me-PLEASE-do-not-use-in-prod-XXXXXXXX"
 
@@ -30,15 +33,15 @@ class Settings(BaseSettings):
     github_client_secret: SecretStr = SecretStr("")
 
     # CORS — list of allowed origins (exact match). Default empty = no CORS.
-    # Pydantic-settings parses comma-separated env var into list[str], e.g.
+    # Comma-separated or a JSON array, e.g.
     #   CORS_ORIGINS=https://myetal.app,https://www.myetal.app
-    cors_origins: list[str] = []
+    cors_origins: Annotated[list[str], NoDecode] = []
 
     # Admin allowlist — emails (case-insensitive) that may access the
     # /admin/* endpoints (take-down queue + share tombstoning). Empty in
     # dev = nobody is admin; set this in prod env.
     #   ADMIN_EMAILS=james@example.com,ops@example.com
-    admin_emails: list[str] = []
+    admin_emails: Annotated[list[str], NoDecode] = []
 
     # ---- Better Auth ----
     # Set in production. Used for issuer pinning and as the base for
@@ -93,9 +96,10 @@ class Settings(BaseSettings):
 
     @field_validator("cors_origins", "admin_emails", mode="before")
     @classmethod
-    def _split_csv_origins(cls, v: object) -> object:
-        # pydantic-settings hands list/JSON straight through; only split bare strings
+    def _parse_list(cls, v: object) -> object:
         if isinstance(v, str):
+            if v.lstrip().startswith("["):
+                return json.loads(v)
             return [item.strip() for item in v.split(",") if item.strip()]
         return v
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 
-import { API_BASE_URL, ApiError } from '@/lib/api';
+import { ApiError } from '@/lib/api';
 import { clientApi } from '@/lib/client-api';
 import type { UserResponse } from '@/types/auth';
 import { SectionHeading } from '@/components/ui/page-header';
@@ -168,22 +168,12 @@ export function HandleSection({ initialHandle }: Props) {
     let cancelled = false;
     const timer = setTimeout(async () => {
       try {
-        const url = `${API_BASE_URL}/public/by-handle/${encodeURIComponent(
-          normalised,
-        )}`;
-        const res = await fetch(url, { method: 'GET' });
+        await clientApi(`/public/by-handle/${encodeURIComponent(normalised)}`);
+        if (!cancelled) setCheckResult({ handle: normalised, outcome: 'taken' });
+      } catch (err) {
         if (cancelled) return;
-        if (res.status === 404) {
-          setCheckResult({ handle: normalised, outcome: 'available' });
-        } else if (res.ok) {
-          setCheckResult({ handle: normalised, outcome: 'taken' });
-        } else {
-          setCheckResult({ handle: normalised, outcome: 'error' });
-        }
-      } catch {
-        if (!cancelled) {
-          setCheckResult({ handle: normalised, outcome: 'error' });
-        }
+        const free = err instanceof ApiError && err.isNotFound;
+        setCheckResult({ handle: normalised, outcome: free ? 'available' : 'error' });
       }
     }, 300);
 

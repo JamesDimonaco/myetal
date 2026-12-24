@@ -20,7 +20,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from myetal_api.api.routes.admin import _reset_overview_cache_for_tests
+from myetal_api.api.routes.admin import reset_overview_cache
 from myetal_api.core.config import settings
 from myetal_api.models import Feedback, ShareItem, ShareReport, ShareReportReason, ShareView
 from myetal_api.schemas.share import ShareCreate
@@ -31,9 +31,9 @@ from tests.conftest import make_user, signed_jwt
 @pytest.fixture(autouse=True)
 def _admin_allowlist(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setattr(settings, "admin_emails", ["admin@example.com"])
-    _reset_overview_cache_for_tests()
+    reset_overview_cache()
     yield
-    _reset_overview_cache_for_tests()
+    reset_overview_cache()
 
 
 def _admin_headers(user_id, email: str = "admin@example.com") -> dict[str, str]:
@@ -258,6 +258,6 @@ async def test_overview_caches_response_for_60s(
     assert "Cache-Control" in r2.headers
 
     # Reset cache → fresh count.
-    _reset_overview_cache_for_tests()
+    reset_overview_cache()
     r3 = api_client.get("/admin/overview", headers=headers)
     assert r3.json()["counters"]["total_users"] == 2

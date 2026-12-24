@@ -386,7 +386,7 @@ export interface paths {
         };
         /**
          * List Sitemap Shares
-         * @description Return `[{short_code, updated_at}]` for every discoverable share.
+         * @description Return `[{short_code, updated_at, owner_slug}]` for every discoverable share.
          *
          *     Used by the Next.js frontend to build /sitemap.xml. No auth required;
          *     the data is already public on the share pages themselves. Rate-limited
@@ -996,7 +996,7 @@ export interface paths {
          * @description Trigger Better Auth's password-reset flow for the target user.
          *
          *     Per ticket safety rules: DO NOT short-circuit by minting a token
-         *     server-side. Instead we POST to BA's `/api/auth/forget-password`
+         *     server-side. Instead we POST to BA's `/api/auth/request-password-reset`
          *     with the user's email; BA mints the verification row + sends the
          *     Resend email. This keeps BA's rate limit + audit chain intact.
          *
