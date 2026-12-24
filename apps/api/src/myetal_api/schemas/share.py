@@ -12,8 +12,9 @@ MAX_SHARE_ITEMS = 500
 
 
 def _web_link(value: str) -> str:
-    # No scheme is allowed because older items were saved that way.
-    if urlsplit(value.strip()).scheme not in ("", "http", "https"):
+    # Blocks only the kinds that can run code. Editors send every stored item
+    # back on save, so a stricter rule would lock people out of older shares.
+    if urlsplit(value.strip()).scheme in ("javascript", "data", "vbscript"):
         raise ValueError("links must start with http:// or https://")
     return value
 

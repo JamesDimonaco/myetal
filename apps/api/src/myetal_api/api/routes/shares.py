@@ -4,11 +4,13 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from myetal_api.api.deps import CurrentUser, DbSession
 from myetal_api.core.rate_limit import authed_user_key, limiter
-from myetal_api.models import ItemKind, ShareItem
+from myetal_api.models import ItemKind, Share, ShareItem
 from myetal_api.schemas.share import (
+    MAX_SHARE_ITEMS,
     PdfUploadUrlRequest,
     PdfUploadUrlResponse,
     RecordPdfUploadRequest,
@@ -33,6 +35,9 @@ MAX_PDF_SIZE_BYTES = 25 * 1024 * 1024  # 25 MB
 PDF_MIME = "application/pdf"
 PDF_PRESIGN_TTL_SECONDS = 300  # 5 minutes — matches the presigned POST expiry
 PDF_MAGIC = b"%PDF-"
+
+# One PDF is processed at a time. Each can hold 25 MB plus a poppler process.
+_pdf_lock = asyncio.Lock()
 
 
 # ── Presign cache (Bug 4 resolution from feedback-round-2 plan) ────────────
@@ -268,6 +273,11 @@ async def create_pdf_upload_url(
     if share.deleted_at is not None:
         raise HTTPException(status_code=status.HTTP_410_GONE, detail="share has been deleted")
 
+    if len(share.items) >= MAX_SHARE_ITEMS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"a collection can hold up to {MAX_SHARE_ITEMS} items",
+        )
     if body.mime_type != PDF_MIME:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -366,9 +376,21 @@ async def record_pdf_upload(
             ),
         )
 
+    # Give the database connection back while we wait for storage.
+    await db.commit()
+    async with _pdf_lock:
+        return await _store_pdf(db, share, body)
+
+
+async def _store_pdf(
+    db: AsyncSession, share: Share, body: RecordPdfUploadRequest
+) -> ShareItemResponse:
+    """Steps 3 to 8 of ``record_pdf_upload``."""
     # Pull the bytes back from R2 for validation + thumbnail extraction.
     try:
-        pdf_bytes = await asyncio.to_thread(r2_client.download, body.file_key)
+        pdf_bytes = await asyncio.to_thread(
+            r2_client.download, body.file_key, max_bytes=MAX_PDF_SIZE_BYTES
+        )
     except Exception as exc:
         # If R2 gave us a presign but the object isn't there (client
         # never finished the upload), surface 400 so the UI prompts a
@@ -448,8 +470,8 @@ async def record_pdf_upload(
     #   The two keys share the same UUID prefix so an admin browsing
     #   the bucket can see the pair at a glance.
     item_uuid = uuid.uuid4()
-    final_pdf_key = f"shares/{share_id}/items/{item_uuid}.pdf"
-    final_thumb_key = f"shares/{share_id}/items/{item_uuid}-thumb.jpg"
+    final_pdf_key = f"shares/{share.id}/items/{item_uuid}.pdf"
+    final_thumb_key = f"shares/{share.id}/items/{item_uuid}-thumb.jpg"
     pending_thumb_key = f"pending/{item_uuid}-thumb.jpg"
 
     # Step 2: stage the thumbnail under pending/ so a later DB-commit
@@ -470,13 +492,15 @@ async def record_pdf_upload(
     # Step 3: persist the ShareItem with URLs pointing at the FINAL
     # keys. Promotion happens after commit so a commit failure leaves
     # both R2 objects under pending/ for the lifecycle rule to clean.
-    share = await share_service.get_share_for_owner(db, share_id, user.id)
-    assert share is not None  # we already verified above
+    # The share may have changed while we worked.
+    await db.refresh(share, ["deleted_at", "items"])
+    if share.deleted_at is not None:
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail="share has been deleted")
     next_position = (max((it.position for it in share.items), default=-1)) + 1
 
     new_item = ShareItem(
         id=item_uuid,
-        share_id=share_id,
+        share_id=share.id,
         position=next_position,
         kind=ItemKind.PDF,
         title=body.title,

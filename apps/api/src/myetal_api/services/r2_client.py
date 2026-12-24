@@ -129,17 +129,17 @@ def public_url(key: str) -> str:
     return f"{_settings().r2_public_url.rstrip('/')}/{key}"
 
 
-def download(key: str) -> bytes:
+def download(key: str, max_bytes: int) -> bytes:
     """Read the object at ``key`` into memory.
 
     Used at record-pdf-upload time to (a) sniff the first 8 bytes for
     the ``%PDF-`` magic and (b) feed the bytes to ``pdf2image`` for
-    thumbnail extraction. PDFs are capped at 25 MB so loading into RAM
-    on a single-worker FastAPI is fine.
+    thumbnail extraction. The upload URL can't limit the size, so stop one
+    byte past ``max_bytes``: enough for the caller to see it is too big.
     """
     s3 = _get_client()
     obj = s3.get_object(Bucket=_settings().r2_bucket, Key=key)
-    return obj["Body"].read()
+    return obj["Body"].read(max_bytes + 1)
 
 
 def upload_bytes(key: str, body: bytes, content_type: str) -> None:

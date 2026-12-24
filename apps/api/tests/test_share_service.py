@@ -634,7 +634,7 @@ async def test_similar_shares_leaves_out_private_ones(db_session: AsyncSession) 
 
 @pytest.mark.parametrize("field", ["url", "scholar_url", "image_url"])
 def test_item_links_must_be_web_links(field: str) -> None:
-    for ok in ("https://example.com/a", "HTTP://example.com", "example.com/a", None):
+    for ok in ("https://example.com/a", "example.com:8080/a", "doi:10.1/x", None):
         ShareItemCreate.model_validate({"title": "t", field: ok})
     for bad in (
         "javascript:alert(1)",
