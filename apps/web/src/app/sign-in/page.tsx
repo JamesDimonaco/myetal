@@ -28,6 +28,8 @@ function describeError(code: string | null): string | null {
     case 'account_not_linked':
     case 'ACCOUNT_NOT_LINKED':
       return 'That email is already in use under a different sign-in method.';
+    case 'account_removed':
+      return 'This account has been removed.';
     default:
       return code.replace(/_/g, ' ');
   }
