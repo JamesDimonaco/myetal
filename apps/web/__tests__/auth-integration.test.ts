@@ -337,6 +337,23 @@ runOrSkip('Better Auth ↔ Postgres integration', () => {
     }
   });
 
+  /** What the admin's soft delete does to the rows Better Auth reads. */
+  async function removeUser(userId: string) {
+    await dbModule.pool.query('UPDATE users SET deleted_at = now() WHERE id = $1', [userId]);
+    await dbModule.pool.query('DELETE FROM session WHERE user_id = $1', [userId]);
+  }
+
+  it('a removed user cannot sign back in', async () => {
+    const { auth } = authModule;
+    const body = { email: 'removed@example.com', password: 'correct-horse-battery-staple' };
+    const { user } = await auth.api.signUpEmail({ body: { ...body, name: 'Removed' } });
+    await removeUser(user.id);
+
+    await expect(auth.api.signInEmail({ body })).rejects.toThrow(/account has been removed/);
+    const { rowCount } = await dbModule.pool.query('SELECT 1 FROM session');
+    expect(rowCount).toBe(0);
+  });
+
   // -------------------------------------------------------------------
   // 4. OAuth account write path — fresh OAuth user via
   // ``internalAdapter.createOAuthUser`` (the helper BA's own
@@ -658,6 +675,13 @@ runOrSkip('Better Auth ↔ Postgres integration', () => {
       const row = await getUser(first.userId!);
       expect(row.orcidId).toBe(ORCID_ID);
       expect(row.email).toBe('owner@example.com');
+    });
+
+    it('refuses an owner who was removed', async () => {
+      const owner = await signInWithOrcid();
+      await removeUser(owner.userId!);
+
+      expect((await signInWithOrcid()).userId).toBeNull();
     });
 
     it('signs a linked user in when another row has since claimed their iD', async () => {

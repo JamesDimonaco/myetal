@@ -68,6 +68,8 @@ export const users = pgTable('users', {
   // surfaces it via Better Auth's additionalFields so server components
   // can read ``session.user.handle`` without a second round-trip.
   handle: varchar('handle', { length: 30 }).unique(),
+  // Set by the API when an admin removes the user.
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
 });
 
 // ----------------------------------------------------------------------

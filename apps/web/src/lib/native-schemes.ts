@@ -2,7 +2,7 @@
  * Deep links that sign-in may return to, carrying the user's token.
  *
  * The Expo ones can open any project, not only ours, so they are for
- * development. A development build cannot sign in against production.
+ * development. Expo Go cannot sign in against production.
  */
 export const NATIVE_SCHEMES =
   process.env.NODE_ENV === 'production'

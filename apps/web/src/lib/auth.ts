@@ -21,8 +21,10 @@
 import { randomUUID } from 'node:crypto';
 
 import { betterAuth } from 'better-auth';
+import { APIError } from 'better-auth/api';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { genericOAuth, jwt } from 'better-auth/plugins';
+import { eq } from 'drizzle-orm';
 import { Resend } from 'resend';
 
 import { pickOrcidSignUpEmail, settleOrcidOwnership } from './auth-orcid-claim';
@@ -148,6 +150,19 @@ const orcidEndpoints = orcidUseSandbox
       discoveryUrl: 'https://orcid.org/.well-known/openid-configuration',
     };
 
+async function refuseRemovedUser({ userId }: { userId: string }): Promise<void> {
+  const [row] = await db
+    .select({ deletedAt: users.deletedAt })
+    .from(users)
+    .where(eq(users.id, userId));
+  if (row?.deletedAt) {
+    throw new APIError('FORBIDDEN', {
+      code: 'account_removed',
+      message: 'This account has been removed.',
+    });
+  }
+}
+
 export const auth = betterAuth({
   secret: BA_SECRET,
   baseURL: BA_URL,
@@ -266,6 +281,7 @@ export const auth = betterAuth({
     },
   },
   verification: {},
+  databaseHooks: { session: { create: { before: refuseRemovedUser } } },
 
   // ---- Cookie name -------------------------------------------------------
   // Locked decision: ``myetal_session`` (replaces the legacy
