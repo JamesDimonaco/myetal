@@ -29,18 +29,12 @@
 import { headers } from 'next/headers';
 
 import { auth } from '@/lib/auth';
+import { isNativeReturnUrl } from '@/lib/native-schemes';
 
 import { RedirectScript } from './redirect-script';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Returning to MyEtAl…' };
-
-const ALLOWED_NATIVE_SCHEMES = ['myetal://', 'exp+myetal://', 'exp://'] as const;
-
-function isAllowedNativeReturn(value: string | undefined): value is string {
-  if (!value) return false;
-  return ALLOWED_NATIVE_SCHEMES.some((scheme) => value.startsWith(scheme));
-}
 
 function pickFirst(value: string | string[] | undefined): string | undefined {
   if (Array.isArray(value)) return value[0];
@@ -70,7 +64,7 @@ export default async function MobileBouncePage({
 }) {
   const params = await searchParams;
   const rawReturn = pickFirst(params.return) ?? pickFirst(params.callbackURL);
-  const returnUrl = isAllowedNativeReturn(rawReturn) ? rawReturn : null;
+  const returnUrl = isNativeReturnUrl(rawReturn) ? rawReturn : null;
 
   const requestHeaders = await headers();
 

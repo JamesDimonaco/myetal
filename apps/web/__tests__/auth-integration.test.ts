@@ -62,6 +62,20 @@ import { startMigratedPostgres, type MigratedPostgres } from './postgres-fixture
  * down.
  * ------------------------------------------------------------------- */
 
+const sentMail = vi.hoisted(() => {
+  process.env.RESEND_API_KEY = 'test';
+  return [] as { subject: string; html: string }[];
+});
+vi.mock('resend', () => ({
+  Resend: class {
+    emails = {
+      send: async (mail: { subject: string; html: string }) => {
+        sentMail.push(mail);
+      },
+    };
+  },
+}));
+
 let pg: MigratedPostgres;
 type AuthModule = typeof import('@/lib/auth');
 type DbModule = typeof import('@/lib/db');
@@ -300,6 +314,27 @@ runOrSkip('Better Auth ↔ Postgres integration', () => {
     // The reset-password verification row stores the user id (not the
     // token itself) in ``value`` — see BA's password.mjs.
     expect(row.value).toBeTruthy();
+  });
+
+  // The name is typed at sign-up and the address need not be theirs, so an
+  // email must not carry it: our domain would deliver a stranger's message.
+  it('auth emails never repeat the name someone signed up with', async () => {
+    const { auth } = authModule;
+    const email = `mail-${Date.now()}@example.com`;
+    sentMail.length = 0;
+    await auth.api.signUpEmail({
+      body: { email, password: 'correct-horse-battery-staple', name: '<b>Win</b> a prize' },
+    });
+    await auth.api.requestPasswordReset({ body: { email, redirectTo: '/reset-password' } });
+
+    expect(sentMail.map((m) => m.subject)).toEqual([
+      'Verify your MyEtAl email',
+      'Reset your MyEtAl password',
+    ]);
+    for (const mail of sentMail) {
+      expect(mail.html).toContain('/api/auth/');
+      expect(mail.html).not.toMatch(/Win|prize/);
+    }
   });
 
   // -------------------------------------------------------------------

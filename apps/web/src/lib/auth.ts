@@ -29,6 +29,7 @@ import { pickOrcidSignUpEmail, settleOrcidOwnership } from './auth-orcid-claim';
 import { fetchPublicOrcidEmail } from './auth-orcid-public';
 import { db } from './db';
 import { account, jwks, session, users, verification } from './db-schema';
+import { NATIVE_SCHEMES } from './native-schemes';
 
 // Argon2 is a native module. Importing at the top of the file is fine for
 // a Route Handler (server-only); the Next bundler keeps it server-side.
@@ -64,6 +65,8 @@ const RESEND_API_KEY = process.env.RESEND_API_KEY;
 const EMAIL_FROM = process.env.EMAIL_FROM ?? 'MyEtAl <noreply@myetal.app>';
 const resend = RESEND_API_KEY ? new Resend(RESEND_API_KEY) : null;
 
+// Never put the user's name in these emails: it is typed at sign-up, and the
+// address may be someone else's.
 async function sendMail(args: {
   to: string;
   subject: string;
@@ -97,9 +100,8 @@ async function sendMail(args: {
 //
 // Phase 4 (mobile cutover): the mobile app calls BA REST endpoints
 // directly from native (cross-origin from the host's perspective) and
-// expects to receive deep-link callbacks at ``myetal://``. Both schemes
+// expects to receive deep-link callbacks at ``myetal://``. The schemes
 // are listed so BA accepts the ``Origin``/``callbackURL`` they appear in.
-const NATIVE_DEEP_LINK_ORIGINS = ['myetal://', 'exp+myetal://', 'exp://'];
 
 // Auto-include both apex and www variants of BETTER_AUTH_URL so a user
 // landing on https://www.myetal.app (or vice versa) doesn't get
@@ -123,12 +125,12 @@ function withWwwVariant(url: string): string[] {
 
 const trustedOrigins =
   process.env.NODE_ENV === 'production'
-    ? [...withWwwVariant(BA_URL), ...NATIVE_DEEP_LINK_ORIGINS]
+    ? [...withWwwVariant(BA_URL), ...NATIVE_SCHEMES]
     : [
         BA_URL,
         'http://localhost:3000',
         'http://localhost:3001',
-        ...NATIVE_DEEP_LINK_ORIGINS,
+        ...NATIVE_SCHEMES,
       ];
 
 // ---- ORCID provider config (sandbox toggle) -------------------------------
@@ -302,7 +304,7 @@ export const auth = betterAuth({
         to: user.email,
         subject: 'Reset your MyEtAl password',
         html: `
-          <p>Hi${user.name ? ` ${user.name}` : ''},</p>
+          <p>Hi,</p>
           <p>You requested a password reset. Click the link below to set a new password — it expires in 1 hour.</p>
           <p><a href="${url}">${url}</a></p>
           <p>If you didn't request this, you can ignore this email.</p>
@@ -317,7 +319,7 @@ export const auth = betterAuth({
         to: user.email,
         subject: 'Verify your MyEtAl email',
         html: `
-          <p>Hi${user.name ? ` ${user.name}` : ''},</p>
+          <p>Hi,</p>
           <p>Welcome to MyEtAl. Click the link below to confirm your email address:</p>
           <p><a href="${url}">${url}</a></p>
         `,
