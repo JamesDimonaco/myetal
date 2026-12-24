@@ -16,8 +16,7 @@ function safeShareCode(raw: string | null): string | null {
 
 function describeError(code: string | null): string | null {
   if (!code) return null;
-  // Common BA error codes worth surfacing in plain English. Anything
-  // we don't recognise gets shown raw — better than silent.
+  // Anyone can put text in the link, so never show an unknown code as is.
   switch (code) {
     case 'invalid_credentials':
     case 'INVALID_EMAIL_OR_PASSWORD':
@@ -30,8 +29,10 @@ function describeError(code: string | null): string | null {
       return 'That email is already in use under a different sign-in method.';
     case 'account_removed':
       return 'This account has been removed.';
+    case 'access_denied':
+      return 'Sign-in was cancelled.';
     default:
-      return code.replace(/_/g, ' ');
+      return 'We could not sign you in. Please try again.';
   }
 }
 
