@@ -20,6 +20,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 import { API_BASE_URL } from '@/lib/api';
 import { auth } from '@/lib/auth';
+import { clientIpHeaders } from '@/lib/client-ip';
 
 type RouteContext = { params: Promise<{ path: string[] }> };
 
@@ -51,7 +52,8 @@ async function handle(request: NextRequest, ctx: RouteContext) {
   const search = request.nextUrl.search;
   const url = `${API_BASE_URL}/${segments}${search}`;
 
-  const headers: Record<string, string> = {};
+  // Vercel sets ``x-real-ip`` itself, so visitors can't choose it.
+  const headers = clientIpHeaders(request.headers.get('x-real-ip'));
   request.headers.forEach((value, key) => {
     if (FORWARDED_HEADERS.has(key.toLowerCase())) {
       headers[key] = value;

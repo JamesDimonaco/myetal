@@ -13,6 +13,7 @@ want every test to depend on poppler-utils — there's a dedicated
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterator
 from unittest.mock import MagicMock
 
@@ -237,6 +238,51 @@ async def test_record_pdf_upload_happy_path(
 
     # Presign was consumed (single-use).
     assert file_key not in shares_routes._presign_cache
+
+
+async def test_record_pdf_upload_does_not_block_other_requests(
+    api_client: TestClient,
+    db_session: AsyncSession,
+    mock_r2: MagicMock,
+    mock_thumb: MagicMock,
+) -> None:
+    """Storage calls and the thumbnail take seconds. Run on the event loop,
+    they freeze the API for everybody."""
+    on_loop: list[str] = []
+
+    def spy(name: str, result: object = None):  # type: ignore[no-untyped-def]
+        def call(*_args: object, **_kwargs: object) -> object:
+            try:
+                asyncio.get_running_loop()
+                on_loop.append(name)
+            except RuntimeError:
+                pass
+            return result
+
+        return call
+
+    mock_r2.download.side_effect = spy("download", b"%PDF-1.4 fake-bytes")
+    mock_r2.upload_bytes.side_effect = spy("upload_bytes")
+    mock_r2.move_object.side_effect = spy("move_object")
+    mock_r2.delete.side_effect = spy("delete")
+    mock_thumb.generate_first_page_jpeg.side_effect = spy("thumbnail", b"jpeg")
+
+    share_id, token = await _make_share(db_session)
+
+    async def record() -> int:
+        file_key = await _issue_presign(api_client, share_id, token)
+        return api_client.post(
+            f"/shares/{share_id}/items/record-pdf-upload",
+            json={"file_key": file_key, "copyright_ack": True, "title": "P"},
+            headers={"Authorization": f"Bearer {token}"},
+        ).status_code
+
+    assert await record() == 201
+    mock_r2.download.side_effect = spy("download", b"not a pdf")
+    assert await record() == 415
+
+    assert mock_r2.delete.called and mock_r2.move_object.called
+    assert on_loop == []
 
 
 async def test_record_pdf_upload_rejects_non_pdf_magic(

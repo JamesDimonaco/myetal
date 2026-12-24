@@ -22,6 +22,7 @@ async def test_submit_report_anonymous(db_session: AsyncSession, api_client) -> 
     """Anon report submission works; reporter_user_id is NULL on the row."""
     user = await _make_user(db_session)
     share = await share_service.create_share(db_session, user.id, ShareCreate(name="x"))
+    await share_service.publish_share(db_session, share)
 
     r = api_client.post(
         f"/shares/{share.short_code}/report",
@@ -43,6 +44,7 @@ async def test_submit_report_authenticated(db_session: AsyncSession, api_client)
     """Auth'd report stores the reporter user id."""
     owner = await _make_user(db_session)
     share = await share_service.create_share(db_session, owner.id, ShareCreate(name="x"))
+    await share_service.publish_share(db_session, share)
 
     reporter = await make_user(db_session, email="reporter@example.com", name="Reporter")
 
@@ -78,6 +80,15 @@ async def test_submit_report_tombstoned_share_returns_404(
         f"/shares/{share.short_code}/report",
         json={"reason": "abuse"},
     )
+    assert r.status_code == 404
+
+
+async def test_submit_report_draft_returns_404(db_session: AsyncSession, api_client) -> None:
+    """A draft must look the same as a code that doesn't exist."""
+    user = await _make_user(db_session)
+    share = await share_service.create_share(db_session, user.id, ShareCreate(name="x"))
+
+    r = api_client.post(f"/shares/{share.short_code}/report", json={"reason": "spam"})
     assert r.status_code == 404
 
 

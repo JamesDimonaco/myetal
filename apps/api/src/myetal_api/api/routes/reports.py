@@ -53,12 +53,13 @@ async def submit_report(
     is DNS-only and we don't have an edge layer to do user-aware limiting
     cheaply.
     """
-    # Only published-and-live shares are reportable. Tombstoned shares are
-    # already gone; private shares aren't visible to anon viewers anyway.
+    # Only published-and-live shares are reportable. Anything else must look
+    # like a code that doesn't exist.
     share = await db.scalar(
         select(Share).where(
             Share.short_code == short_code,
             Share.is_public.is_(True),
+            Share.published_at.is_not(None),
             Share.deleted_at.is_(None),
         )
     )

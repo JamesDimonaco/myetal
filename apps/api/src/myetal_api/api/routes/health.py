@@ -13,6 +13,8 @@ Split intentionally:
 
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
@@ -20,6 +22,8 @@ from sqlalchemy import text
 from myetal_api import __version__
 from myetal_api.api.deps import DbSession
 from myetal_api.core.config import settings
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["health"])
 
@@ -44,9 +48,10 @@ def health_alias() -> dict[str, str]:
 async def readyz(db: DbSession) -> JSONResponse:
     try:
         await db.execute(text("SELECT 1"))
-    except Exception as exc:  # noqa: BLE001 — readiness probe must not raise
+    except Exception:  # noqa: BLE001 — readiness probe must not raise
+        logger.exception("readiness check failed")
         return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            content={"status": "unready", "reason": "database", "error": str(exc)},
+            content={"status": "unready", "reason": "database"},
         )
     return JSONResponse(content={"status": "ready"})

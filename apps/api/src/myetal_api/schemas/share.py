@@ -1,10 +1,24 @@
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 from myetal_api.models import ItemKind, ShareType
+
+MAX_TEXT_LENGTH = 10_000
+MAX_SHARE_ITEMS = 500
+
+
+def _web_link(value: str) -> str:
+    # No scheme is allowed because older items were saved that way.
+    if urlsplit(value.strip()).scheme not in ("", "http", "https"):
+        raise ValueError("links must start with http:// or https://")
+    return value
+
+
+WebLink = Annotated[str, Field(max_length=2000), AfterValidator(_web_link)]
 
 # ---------- tags ----------
 
@@ -47,13 +61,13 @@ class ShareItemCreate(BaseModel):
     kind: ItemKind = ItemKind.PAPER
     title: str = Field(min_length=1, max_length=500)
     subtitle: str | None = Field(default=None, max_length=500)
-    url: str | None = Field(default=None, max_length=2000)
-    image_url: str | None = Field(default=None, max_length=2000)
-    scholar_url: str | None = Field(default=None, max_length=2000)
+    url: WebLink | None = None
+    image_url: WebLink | None = None
+    scholar_url: WebLink | None = None
     doi: str | None = Field(default=None, max_length=255)
-    authors: str | None = None
+    authors: str | None = Field(default=None, max_length=MAX_TEXT_LENGTH)
     year: int | None = Field(default=None, ge=1500, le=2200)
-    notes: str | None = None
+    notes: str | None = Field(default=None, max_length=MAX_TEXT_LENGTH)
 
     @model_validator(mode="after")
     def _reject_pdf_kind(self) -> "ShareItemCreate":
@@ -69,10 +83,10 @@ class ShareItemCreate(BaseModel):
 
 class ShareCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=MAX_TEXT_LENGTH)
     type: ShareType = ShareType.PAPER
     is_public: bool = True
-    items: list[ShareItemCreate] = Field(default_factory=list)
+    items: list[ShareItemCreate] = Field(default_factory=list, max_length=MAX_SHARE_ITEMS)
     # Optional tag slugs. Slugs are canonicalised + auto-created server-side
     # (Q9-C hybrid: free-form allowed, owner doesn't need to pre-register).
     # Cap of 5 enforced in the service (Q10). None = leave unset; [] = no tags.
@@ -83,10 +97,10 @@ class ShareUpdate(BaseModel):
     """All fields optional; items=None leaves items alone, items=[] clears them."""
 
     name: str | None = Field(default=None, min_length=1, max_length=200)
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=MAX_TEXT_LENGTH)
     type: ShareType | None = None
     is_public: bool | None = None
-    items: list[ShareItemCreate] | None = None
+    items: list[ShareItemCreate] | None = Field(default=None, max_length=MAX_SHARE_ITEMS)
     # Tag slugs. None = leave existing tags alone; [] = clear all tags;
     # [slugs...] = atomically replace the share's tag set with these
     # (creating any missing tags on the fly). Cap of 5 enforced in
