@@ -49,8 +49,6 @@ pnpm 10 + turbo monorepo. Node >= 22.13.
 
 ## Gotchas
 
-- CI runs only one web test file (`__tests__/auth-integration.test.ts`). The unit tests in
-  `apps/web/src/**/*.test.ts` and `api-contract check:stale` never run in CI. Run them locally.
 - `generate` shells out to `apps/api/.venv/bin/python`. Run `uv sync` in `apps/api` first.
 - The container runs `alembic upgrade head` on boot. A failing migration crash-loops prod.
 - Keep `--workers 1`: slowapi rate limits live in process memory.

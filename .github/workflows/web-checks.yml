@@ -8,6 +8,7 @@ on:
   pull_request:
     paths:
       - "apps/web/**"
+      - "apps/mobile/lib/pdf-copy.ts"
       - "apps/api/src/**"
       - "apps/api/uv.lock"
       - "packages/**"
@@ -37,11 +38,13 @@ jobs:
           node-version: 22
           cache: pnpm
 
+      # Everything, not just the web app: one unit test compares the PDF
+      # wording with the mobile app's file, which needs Expo's tsconfig.
       - name: Install dependencies
-        run: pnpm install --filter "@myetal/web..." --frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Typecheck
-        run: pnpm --filter @myetal/web typecheck
+        run: pnpm --filter @myetal/web --filter @myetal/api-contract typecheck
 
       - name: Lint
         run: pnpm --filter @myetal/web lint
