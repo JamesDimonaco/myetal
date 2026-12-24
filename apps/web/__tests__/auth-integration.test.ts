@@ -63,6 +63,20 @@ import { startMigratedPostgres, type MigratedPostgres } from './postgres-fixture
  * down.
  * ------------------------------------------------------------------- */
 
+const sentMail = vi.hoisted(() => {
+  process.env.RESEND_API_KEY = 'test';
+  return [] as { subject: string; html: string }[];
+});
+vi.mock('resend', () => ({
+  Resend: class {
+    emails = {
+      send: async (mail: { subject: string; html: string }) => {
+        sentMail.push(mail);
+      },
+    };
+  },
+}));
+
 let pg: MigratedPostgres;
 type AuthModule = typeof import('@/lib/auth');
 type DbModule = typeof import('@/lib/db');
@@ -309,6 +323,44 @@ runOrSkip('Better Auth ↔ Postgres integration', () => {
     // The reset-password verification row stores the user id (not the
     // token itself) in ``value`` — see BA's password.mjs.
     expect(row.value).toBeTruthy();
+  });
+
+  // The name is typed at sign-up and the address need not be theirs, so an
+  // email must not carry it: our domain would deliver a stranger's message.
+  it('auth emails never repeat the name someone signed up with', async () => {
+    const { auth } = authModule;
+    const email = `mail-${Date.now()}@example.com`;
+    sentMail.length = 0;
+    await auth.api.signUpEmail({
+      body: { email, password: 'correct-horse-battery-staple', name: '<b>Win</b> a prize' },
+    });
+    await auth.api.requestPasswordReset({ body: { email, redirectTo: '/reset-password' } });
+
+    expect(sentMail.map((m) => m.subject)).toEqual([
+      'Verify your MyEtAl email',
+      'Reset your MyEtAl password',
+    ]);
+    for (const mail of sentMail) {
+      expect(mail.html).toContain('/api/auth/');
+      expect(mail.html).not.toMatch(/Win|prize/);
+    }
+  });
+
+  /** What the admin's soft delete does to the rows Better Auth reads. */
+  async function removeUser(userId: string) {
+    await dbModule.pool.query('UPDATE users SET deleted_at = now() WHERE id = $1', [userId]);
+    await dbModule.pool.query('DELETE FROM session WHERE user_id = $1', [userId]);
+  }
+
+  it('a removed user cannot sign back in', async () => {
+    const { auth } = authModule;
+    const body = { email: 'removed@example.com', password: 'correct-horse-battery-staple' };
+    const { user } = await auth.api.signUpEmail({ body: { ...body, name: 'Removed' } });
+    await removeUser(user.id);
+
+    await expect(auth.api.signInEmail({ body })).rejects.toThrow(/account has been removed/);
+    const { rowCount } = await dbModule.pool.query('SELECT 1 FROM session');
+    expect(rowCount).toBe(0);
   });
 
   // -------------------------------------------------------------------
@@ -630,6 +682,13 @@ runOrSkip('Better Auth ↔ Postgres integration', () => {
       const row = await getUser(first.userId!);
       expect(row.orcidId).toBe(ORCID_ID);
       expect(row.email).toBe('owner@example.com');
+    });
+
+    it('refuses an owner who was removed', async () => {
+      const owner = await signInWithOrcid();
+      await removeUser(owner.userId!);
+
+      expect((await signInWithOrcid()).userId).toBeNull();
     });
 
     it('signs a linked user in when another row has since claimed their iD', async () => {

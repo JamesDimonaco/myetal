@@ -58,6 +58,7 @@ export async function lookupRepo(
     if (!res.ok) return null;
 
     const data = (await res.json()) as {
+      private?: unknown;
       full_name?: unknown;
       description?: unknown;
       html_url?: unknown;
@@ -67,6 +68,9 @@ export async function lookupRepo(
       owner?: { avatar_url?: unknown } | null;
       pushed_at?: unknown;
     };
+
+    // Our token may see more than the public does.
+    if (data.private !== false) return null;
 
     const fullName = nullableString(data.full_name) ?? `${o}/${r}`;
     const htmlUrl =

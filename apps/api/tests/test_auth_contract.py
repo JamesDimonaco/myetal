@@ -21,11 +21,13 @@ because every other auth test in the suite uses the Bearer fixture
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
+from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from myetal_api.api.deps import get_current_user_optional
 from tests.conftest import auth_headers, make_user, signed_jwt
 
 
@@ -104,3 +106,28 @@ def test_session_cookie_with_ba_shape_value_is_rejected(
     finally:
         api_client.cookies.clear()
     assert response.status_code == 401
+
+
+async def test_removed_user_is_rejected_with_a_valid_jwt(
+    api_client: TestClient, db_session: AsyncSession
+) -> None:
+    """An admin removed this user, but their token has minutes left on it."""
+    user = await make_user(db_session, email="removed@example.com")
+    headers = auth_headers(user)
+    user.deleted_at = datetime.now(UTC)
+    await db_session.commit()
+
+    response = api_client.post("/shares", headers=headers, json={"name": "still here"})
+    assert response.status_code == 401
+
+
+async def test_removed_user_is_anonymous_on_optional_auth_routes(
+    db_session: AsyncSession,
+) -> None:
+    user = await make_user(db_session, email="removed@example.com")
+    credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials=signed_jwt(user.id))
+    assert await get_current_user_optional(credentials, db_session) is not None
+
+    user.deleted_at = datetime.now(UTC)
+    await db_session.commit()
+    assert await get_current_user_optional(credentials, db_session) is None

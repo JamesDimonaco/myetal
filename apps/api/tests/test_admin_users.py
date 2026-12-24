@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -356,6 +356,28 @@ async def test_soft_delete_tombstones_user_and_shares(
         )
     ).one_or_none()
     assert audit_row is not None
+
+
+async def test_soft_delete_signs_the_user_out(
+    db_session: AsyncSession, api_client: TestClient
+) -> None:
+    admin = await _admin(db_session)
+    target = await make_user(db_session, email="target@example.com")
+    for owner in (admin, target):
+        db_session.add(
+            Session(
+                user_id=owner.id,
+                token=f"token-{owner.id}",
+                expires_at=datetime.now(UTC) + timedelta(days=30),
+            )
+        )
+    await db_session.commit()
+
+    r = api_client.post(f"/admin/users/{target.id}/soft-delete", headers=_admin_headers(admin))
+    assert r.status_code == 200
+
+    left = (await db_session.scalars(select(Session.user_id))).all()
+    assert left == [admin.id]
 
 
 async def test_soft_delete_rejects_self(db_session: AsyncSession, api_client: TestClient) -> None:
