@@ -298,6 +298,9 @@ def test_jwks_stale_if_error_within_grace(
 
     # 2) Force the fresh cache to expire so the next call hits the network.
     ba_security._jwks_fresh.clear()
+    ba_security._jwks_last_attempt_at.update(
+        dict.fromkeys(ba_security._jwks_last_attempt_at, time.monotonic() - 60)
+    )
 
     # 3) Network now fails. We're well within the 30-min grace window.
     raise_get = MagicMock(side_effect=httpx.ConnectTimeout("boom"))
@@ -353,3 +356,64 @@ def test_jwks_no_cache_no_grace_propagates(
 
     with pytest.raises(BetterAuthTokenError, match="failed to fetch JWKS"):
         verify_better_auth_jwt(token)
+
+
+# ---------------------------------------------------------------------------
+# Junk tokens must not make us fetch. The fetch blocks the only worker.
+# ---------------------------------------------------------------------------
+
+_URL = "http://localhost:3000/api/auth/jwks"
+
+
+def test_unknown_kids_cannot_force_repeat_fetches(
+    monkeypatch: pytest.MonkeyPatch,
+    signing_key: tuple[bytes, dict[str, str]],
+) -> None:
+    private_pem, jwk = signing_key
+    mock_get = _patch_jwks(monkeypatch, {"keys": [jwk]})
+    verify_better_auth_jwt(_sign_jwt(private_pem, kid=jwk["kid"], payload=_claims()))
+    assert mock_get.call_count == 1
+
+    for n in range(20):
+        with pytest.raises(BetterAuthTokenError, match="no JWKS key matched"):
+            verify_better_auth_jwt(_sign_jwt(private_pem, kid=f"junk-{n}", payload=_claims()))
+    assert mock_get.call_count == 1
+
+
+def test_a_new_signing_key_is_picked_up_after_the_cooldown(
+    monkeypatch: pytest.MonkeyPatch,
+    signing_key: tuple[bytes, dict[str, str]],
+) -> None:
+    private_pem, jwk = signing_key
+    _patch_jwks(monkeypatch, {"keys": [jwk]})
+    verify_better_auth_jwt(_sign_jwt(private_pem, kid=jwk["kid"], payload=_claims()))
+
+    new_pem, new_jwk = _new_keypair("key-beta")
+    _patch_jwks(monkeypatch, {"keys": [jwk, new_jwk]})
+    token = _sign_jwt(new_pem, kid="key-beta", payload=_claims())
+
+    ba_security._jwks_last_attempt_at[_URL] = time.monotonic() - 29
+    with pytest.raises(BetterAuthTokenError, match="no JWKS key matched"):
+        verify_better_auth_jwt(token)
+    ba_security._jwks_last_attempt_at[_URL] = time.monotonic() - 31
+    assert verify_better_auth_jwt(token)["sub"] == "u1"
+
+
+def test_a_failing_fetch_is_not_retried_on_every_request(
+    monkeypatch: pytest.MonkeyPatch,
+    signing_key: tuple[bytes, dict[str, str]],
+) -> None:
+    import httpx
+
+    private_pem, jwk = signing_key
+    _patch_jwks(monkeypatch, {"keys": [jwk]})
+    token = _sign_jwt(private_pem, kid=jwk["kid"], payload=_claims())
+    verify_better_auth_jwt(token)
+
+    ba_security._jwks_fresh.clear()
+    ba_security._jwks_last_attempt_at[_URL] = time.monotonic() - 60
+    failing = MagicMock(side_effect=httpx.ConnectTimeout("boom"))
+    monkeypatch.setattr(ba_security.httpx, "get", failing)
+    for _ in range(5):
+        assert verify_better_auth_jwt(token)["sub"] == "u1"
+    assert failing.call_count == 1

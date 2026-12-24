@@ -521,7 +521,7 @@ async def revoke_user_sessions(db: AsyncSession, user_id: uuid.UUID) -> int:
 
 
 async def soft_delete_user(db: AsyncSession, user: User) -> None:
-    """Mark the user as deleted + cascade-tombstone their shares.
+    """Mark the user as deleted, sign them out, and tombstone their shares.
 
     Sets `users.deleted_at = NOW()` (column added in migration 0018).
     All the user's non-deleted shares are also tombstoned in the same
@@ -532,6 +532,7 @@ async def soft_delete_user(db: AsyncSession, user: User) -> None:
     """
     now = datetime.now(UTC)
     user.deleted_at = now
+    await revoke_user_sessions(db, user.id)
 
     # Cascade-tombstone shares (per ticket: "tombstones all their shares").
     shares = (
