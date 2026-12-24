@@ -274,6 +274,8 @@ export const auth = betterAuth({
       // (a profile-screen feature we may build later) but disable
       // IMPLICIT linking on plain sign-in. ``handleOAuthUserInfo``
       // checks both flags; this one shuts the auto-link path.
+      // Linking ORCID would also need ``trustedProviders``, because ORCID
+      // doesn't return an email. Check what that opens up first.
       disableImplicitLinking: true,
     },
   },

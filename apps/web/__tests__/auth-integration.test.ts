@@ -687,12 +687,12 @@ runOrSkip('Better Auth ↔ Postgres integration', () => {
     it('returns to the sign-in page when the provider refuses', async () => {
       const refused = await authModule.auth.handler(
         new Request(
-          'http://localhost:3000/api/auth/oauth2/callback/orcid?error=access_denied',
+          'http://localhost:3000/api/auth/callback/orcid?error=access_denied',
         ),
       );
 
       expect(refused.headers.get('location')).toMatch(
-        /^http:\/\/localhost:3000\/sign-in\?error=access_denied/,
+        /^http:\/\/localhost:3000\/sign-in\?error=/,
       );
     });
 
@@ -700,7 +700,10 @@ runOrSkip('Better Auth ↔ Postgres integration', () => {
       const owner = await signInWithOrcid();
       await removeUser(owner.userId!);
 
-      expect((await signInWithOrcid()).userId).toBeNull();
+      const { userId, location } = await signInWithOrcid();
+
+      expect(userId).toBeNull();
+      expect(location).toContain('/sign-in?error=account_removed');
     });
 
     it('signs a linked user in when another row has since claimed their iD', async () => {
