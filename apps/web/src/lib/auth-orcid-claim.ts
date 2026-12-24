@@ -80,6 +80,24 @@ export async function settleOrcidOwnership(
   }
 }
 
+/** Show a newly linked, so proven, iD on its owner's profile. */
+export async function recordOrcidOwner(linked: {
+  providerId: string;
+  accountId: string;
+  userId: string;
+}): Promise<void> {
+  if (linked.providerId !== ORCID_PROVIDER_ID) return;
+  try {
+    await db
+      .update(users)
+      .set({ orcidId: linked.accountId })
+      .where(eq(users.id, linked.userId));
+  } catch (err) {
+    // Another row claimed the iD in the last moment. Sign-in must still work.
+    console.warn(`[auth-orcid] failed to save the iD for user ${linked.userId}`, err);
+  }
+}
+
 /**
  * The email for a new ORCID user: their real one if nobody has it, else a
  * non-deliverable ``.invalid`` placeholder (RFC 2606).
