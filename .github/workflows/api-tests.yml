@@ -11,13 +11,12 @@ on:
   pull_request:
     paths:
       - "apps/api/**"
-      - "apps/web/src/lib/auth.ts"
-      - "apps/web/src/lib/auth-orcid-claim.ts"
-      - "apps/web/src/lib/db.ts"
-      - "apps/web/src/lib/db-schema.ts"
+      - "apps/web/src/lib/**"
       - "apps/web/__tests__/**"
       - "apps/web/vitest.config.ts"
+      - "apps/web/next.config.ts"
       - "apps/web/package.json"
+      - "pnpm-lock.yaml"
       - ".github/workflows/api-tests.yml"
 
 permissions:
@@ -53,6 +52,10 @@ jobs:
 
       - name: Sync dependencies
         run: uv sync --all-groups --frozen
+
+      # The PDF thumbnail tests skip themselves without it.
+      - name: Install poppler
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
 
       - name: Ruff lint
         run: uv run ruff check .

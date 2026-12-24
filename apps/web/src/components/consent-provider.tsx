@@ -144,6 +144,7 @@ export function ConsentProvider({ children }: { children: ReactNode }) {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored !== 'declined') {
       initPostHog(stored === 'accepted');
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage can't be read on the server
       setTracking(posthog.__loaded);
     }
     if (stored === 'accepted') {

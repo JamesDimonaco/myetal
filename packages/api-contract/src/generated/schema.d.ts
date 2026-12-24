@@ -386,7 +386,7 @@ export interface paths {
         };
         /**
          * List Sitemap Shares
-         * @description Return `[{short_code, updated_at}]` for every discoverable share.
+         * @description Return `[{short_code, updated_at, owner_slug}]` for every discoverable share.
          *
          *     Used by the Next.js frontend to build /sitemap.xml. No auth required;
          *     the data is already public on the share pages themselves. Rate-limited
