@@ -70,7 +70,7 @@ export default async function Image({
                 color: '#6B6B6B',
               }}
             >
-              by {ownerName}
+              {`by ${ownerName}`}
             </div>
           ) : null}
         </div>
