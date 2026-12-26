@@ -433,8 +433,8 @@ async def test_send_password_reset_proxies_to_ba(
         headers=_admin_headers(admin),
     )
     assert r.status_code == 200
-    assert "/api/auth/forget-password" in captured["url"]
-    assert captured["json"] == {"email": "target@example.com"}
+    assert captured["url"].endswith("/api/auth/request-password-reset")
+    assert captured["json"] == {"email": "target@example.com", "redirectTo": "/reset-password"}
 
     audit = (await db_session.scalars(select(AdminAudit))).all()
     assert any(a.action == "send_password_reset" for a in audit)

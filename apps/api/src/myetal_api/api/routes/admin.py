@@ -95,10 +95,6 @@ def reset_overview_cache() -> None:
     _OVERVIEW_CACHE["payload"] = None
 
 
-# Back-compat alias for the test fixture import path.
-_reset_overview_cache_for_tests = reset_overview_cache
-
-
 # ---- Moderation queue (legacy — same shape as PR-D / D16) ------------------
 
 

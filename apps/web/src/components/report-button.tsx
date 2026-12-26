@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 
+import { ApiError } from '@/lib/api';
 import { clientApi } from '@/lib/client-api';
 import type { ReportSubmitResponse, ShareReportReason } from '@/types/reports';
 
@@ -32,7 +33,11 @@ export function ReportButton({ shortCode }: { shortCode: string }) {
       );
       setSubmitted(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to submit report');
+      setError(
+        err instanceof ApiError && err.status === 429
+          ? 'You have sent several reports already. Try again in an hour.'
+          : 'Your report was not sent. Please try again.',
+      );
     } finally {
       setSubmitting(false);
     }
@@ -61,6 +66,7 @@ export function ReportButton({ shortCode }: { shortCode: string }) {
     <form onSubmit={handleSubmit} className="space-y-3">
       <p className="text-sm font-medium text-ink">Report this share</p>
       <select
+        aria-label="Reason"
         value={reason}
         onChange={(e) => setReason(e.target.value as ShareReportReason)}
         className="min-h-11 sm:min-h-9 w-full rounded-md border border-rule bg-paper px-3 py-2 sm:py-1.5 text-base sm:text-sm text-ink focus:border-accent focus:outline-none"
@@ -72,6 +78,7 @@ export function ReportButton({ shortCode }: { shortCode: string }) {
         ))}
       </select>
       <textarea
+        aria-label="Details"
         value={details}
         onChange={(e) => setDetails(e.target.value)}
         placeholder="Optional details (max 2000 chars)"
@@ -79,7 +86,7 @@ export function ReportButton({ shortCode }: { shortCode: string }) {
         rows={3}
         className="w-full rounded-md border border-rule bg-paper px-3 py-2 text-base text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
       />
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
       <div className="flex flex-wrap gap-2">
         <button
           type="submit"

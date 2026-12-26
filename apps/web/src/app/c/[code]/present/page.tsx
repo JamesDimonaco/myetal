@@ -38,7 +38,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { code } = await params;
   const share = await fetchShare(code);
   return {
-    title: share ? `${share.name} — present` : 'MyEtAl',
+    title: share ? `${share.name} — present` : 'Collection not found',
     robots: { index: false },
   };
 }

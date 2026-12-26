@@ -892,7 +892,7 @@ export interface paths {
          *     Doesn't touch `account` (federated identity) or `verification`
          *     (pending email-verify / password-reset tokens). Existing short-lived
          *     BA JWTs the user already has stay valid until expiry — by design,
-         *     revocation lists weren't worth the complexity (DEPLOY.md). 15-min
+         *     revocation lists weren't worth the complexity. 15-min
          *     JWT TTL is the bound.
          *
          *     Self-sign-out is rejected — an admin's session cookie is what's
@@ -995,7 +995,7 @@ export interface paths {
          * @description Trigger Better Auth's password-reset flow for the target user.
          *
          *     Per ticket safety rules: DO NOT short-circuit by minting a token
-         *     server-side. Instead we POST to BA's `/api/auth/forget-password`
+         *     server-side. Instead we POST to BA's `/api/auth/request-password-reset`
          *     with the user's email; BA mints the verification row + sends the
          *     Resend email. This keeps BA's rate limit + audit chain intact.
          *
