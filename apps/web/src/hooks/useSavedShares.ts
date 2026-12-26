@@ -14,6 +14,7 @@ export function useSavedShares() {
   const [saved, setSaved] = useState<SavedShare[]>([]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage can't be read on the server
     setSaved(getSavedShares());
   }, []);
 

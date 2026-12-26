@@ -1,9 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
-
-type State = { kind: 'redirecting' } | { kind: 'no-token' };
 
 /**
  * Triggers Better Auth's GET /api/auth/verify-email?token=...
@@ -25,15 +23,9 @@ type State = { kind: 'redirecting' } | { kind: 'no-token' };
 export function VerifyEmailRunner() {
   const searchParams = useSearchParams();
   const token = searchParams.get('token');
-  const [state, setState] = useState<State>(() =>
-    token ? { kind: 'redirecting' } : { kind: 'no-token' },
-  );
 
   useEffect(() => {
-    if (!token) {
-      setState({ kind: 'no-token' });
-      return;
-    }
+    if (!token) return;
     const url = `/api/auth/verify-email?token=${encodeURIComponent(
       token,
     )}&callbackURL=${encodeURIComponent('/dashboard')}`;
@@ -43,7 +35,7 @@ export function VerifyEmailRunner() {
     window.location.assign(url);
   }, [token]);
 
-  if (state.kind === 'redirecting') {
+  if (token) {
     return (
       <div className="mt-8">
         <h1 className="font-serif text-3xl leading-tight tracking-tight text-ink sm:text-4xl">Verifying your email…</h1>

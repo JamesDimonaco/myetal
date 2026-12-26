@@ -118,6 +118,7 @@ export function SearchResults() {
   // Append new results when data arrives
   useEffect(() => {
     if (!data) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- each page is added to the ones before
     setAllResults((prev) => {
       if (offset === 0) return data.results;
       // Dedupe by short_code in case of overlapping fetches

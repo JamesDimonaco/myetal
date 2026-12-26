@@ -1,0 +1,66 @@
+name: web-checks
+
+# Typecheck, lint and unit tests for the web app, plus a check that the
+# generated API types match the API. The sign-in tests that need Postgres
+# are in api-tests.yml.
+
+on:
+  pull_request:
+    paths:
+      - "apps/web/**"
+      - "apps/mobile/lib/pdf-copy.ts"
+      - "apps/api/src/**"
+      - "apps/api/uv.lock"
+      - "packages/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/web-checks.yml"
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # Everything, not just the web app: one unit test compares the PDF
+      # wording with the mobile app's file, which needs Expo's tsconfig.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm --filter @myetal/web --filter @myetal/api-contract typecheck
+
+      - name: Lint
+        run: pnpm --filter @myetal/web lint
+
+      - name: Unit tests
+        run: pnpm --filter @myetal/web exec vitest run src
+
+      # The types are generated from the API code, so this needs Python.
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.5.4"
+
+      - name: Sync API dependencies
+        run: uv sync --frozen
+        working-directory: apps/api
+
+      - name: API types are up to date
+        run: pnpm --filter @myetal/api-contract check:stale
