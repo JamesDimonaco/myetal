@@ -31,6 +31,7 @@ from fastapi import Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from myetal_api.core.rate_limit import client_ip
 from myetal_api.models import Share, ShareView
 from myetal_api.services import share_view_dedup
 
@@ -144,7 +145,7 @@ async def _record_view_inner(
             return
     else:
         # Anon-no-token path: in-process dedup
-        ip = request.client.host if request.client else ""
+        ip = client_ip(request)
         accept_lang = request.headers.get("accept-language", "")
         key = _hash_anon_key(ip, ua or "", accept_lang, share.id)
         if share_view_dedup.seen_recently(key):

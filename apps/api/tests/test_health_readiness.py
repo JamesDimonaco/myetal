@@ -45,10 +45,8 @@ def test_readyz_503_when_db_down() -> None:
         with TestClient(app) as client:
             r = client.get("/readyz")
         assert r.status_code == 503
-        body = r.json()
-        assert body["status"] == "unready"
-        assert body["reason"] == "database"
-        assert "connection refused" in body["error"]
+        # The database's own error can name hosts and users, so it stays in the logs.
+        assert r.json() == {"status": "unready", "reason": "database"}
     finally:
         app.dependency_overrides.pop(get_db, None)
 

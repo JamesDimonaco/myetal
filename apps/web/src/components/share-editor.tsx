@@ -91,6 +91,10 @@ const VISIBLE_URL_FIELDS = {
   pdf: [],
 } as const satisfies Record<ShareItemKind, readonly ('scholar_url' | 'url' | 'image_url')[]>;
 
+// Same limits as the API (schemas/share.py).
+const MAX_TEXT_LENGTH = 10_000;
+const MAX_SHARE_ITEMS = 500;
+
 const itemSchema = z
   .object({
     _key: z.string(),
@@ -99,11 +103,11 @@ const itemSchema = z
     title: z.string().trim().min(1, 'Item title required').max(500),
     scholar_url: z.string().trim().max(2000).optional().or(z.literal('')),
     doi: z.string().trim().max(255).optional().or(z.literal('')),
-    authors: z.string().trim().optional().or(z.literal('')),
+    authors: z.string().trim().max(MAX_TEXT_LENGTH).optional().or(z.literal('')),
     year: z
       .union([z.string().regex(/^\d{4}$/, '4-digit year'), z.literal('')])
       .optional(),
-    notes: z.string().trim().optional().or(z.literal('')),
+    notes: z.string().trim().max(MAX_TEXT_LENGTH).optional().or(z.literal('')),
     url: z.string().trim().max(2000).optional().or(z.literal('')),
     subtitle: z.string().trim().optional().or(z.literal('')),
     image_url: z.string().trim().max(2000).optional().or(z.literal('')),
@@ -138,9 +142,12 @@ const itemSchema = z
 
 const shareSchema = z.object({
   name: z.string().trim().min(1, 'Name required').max(200),
-  description: z.string().trim().optional().or(z.literal('')),
+  description: z.string().trim().max(MAX_TEXT_LENGTH).optional().or(z.literal('')),
   type: z.enum(['paper', 'collection', 'bundle', 'grant', 'project']),
-  items: z.array(itemSchema).min(1, 'Add at least one item'),
+  items: z
+    .array(itemSchema)
+    .min(1, 'Add at least one item')
+    .max(MAX_SHARE_ITEMS, `A collection can hold up to ${MAX_SHARE_ITEMS} items`),
 });
 
 /** User-facing error per field for one item (first message wins). */

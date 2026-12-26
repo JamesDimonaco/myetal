@@ -435,6 +435,7 @@ async def get_similar_shares(db: AsyncSession, share: Share) -> list[SimilarShar
         .where(
             s.c.deleted_at.is_(None),
             s.c.published_at.is_not(None),
+            s.c.is_public.is_(True),
         )
         .order_by(combined.c.papers_in_common.desc())
         .limit(5)

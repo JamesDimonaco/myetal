@@ -1,7 +1,9 @@
+import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from myetal_api.models import ItemKind, ShareType
+from myetal_api.models import ItemKind, ShareSimilar, ShareType, User
 from myetal_api.schemas.share import ShareCreate, ShareItemCreate, ShareUpdate
 from myetal_api.services import share as share_service
 from tests.conftest import auth_headers, make_user
@@ -607,3 +609,67 @@ async def test_sitemap_shares_carry_owner_slug(db_session: AsyncSession) -> None
     rows = await share_service.list_sitemap_shares(db_session)
 
     assert sorted(r["owner_slug"] for r in rows) == sorted(["alice", str(no_handle.id)])
+
+
+async def test_similar_shares_leaves_out_private_ones(db_session: AsyncSession) -> None:
+    """The similar table is rebuilt nightly, so it can still list a share its
+    owner has since made private."""
+    user = await _make_user(db_session)
+    shares = [
+        await share_service.create_share(db_session, user.id, ShareCreate(name=name))
+        for name in ("viewed", "other")
+    ]
+    for share in shares:
+        await share_service.publish_share(db_session, share)
+    a, b = sorted(shares, key=lambda s: s.id)
+    db_session.add(ShareSimilar(share_id_a=a.id, share_id_b=b.id, papers_in_common=1))
+    await db_session.commit()
+    viewed, other = shares
+
+    assert [s.name for s in await share_service.get_similar_shares(db_session, viewed)] == ["other"]
+    other.is_public = False
+    await db_session.commit()
+    assert await share_service.get_similar_shares(db_session, viewed) == []
+
+
+@pytest.mark.parametrize("field", ["url", "scholar_url", "image_url"])
+def test_item_links_must_be_web_links(field: str) -> None:
+    for ok in ("https://example.com/a", "example.com:8080/a", "doi:10.1/x", None):
+        ShareItemCreate.model_validate({"title": "t", field: ok})
+    for bad in (
+        "javascript:alert(1)",
+        " JavaScript:alert(1)",
+        "java\nscript:x",
+        "data:text/html,x",
+    ):
+        with pytest.raises(ValidationError):
+            ShareItemCreate.model_validate({"title": "t", field: bad})
+
+
+def test_share_text_and_item_count_are_capped() -> None:
+    longest = "a" * 10_000
+    item = {"title": "t", "notes": longest, "authors": longest}
+    ShareItemCreate.model_validate(item)
+    for field in ("notes", "authors"):
+        with pytest.raises(ValidationError):
+            ShareItemCreate.model_validate(item | {field: longest + "a"})
+
+    for schema in (ShareCreate, ShareUpdate):
+        body = {"name": "n", "description": longest, "items": [{"title": "t"}] * 500}
+        schema.model_validate(body)
+        with pytest.raises(ValidationError):
+            schema.model_validate(body | {"description": longest + "a"})
+        with pytest.raises(ValidationError):
+            schema.model_validate(body | {"items": [{"title": "t"}] * 501})
+
+
+async def test_creating_shares_is_limited_per_user(db_session: AsyncSession, api_client) -> None:
+    alice, bob = [await _make_user(db_session, email=f"{n}@example.com") for n in ("a", "b")]
+
+    def create(user: User) -> int:
+        return api_client.post(
+            "/shares", json={"name": "x"}, headers=auth_headers(user)
+        ).status_code
+
+    assert [create(alice) for _ in range(21)] == [201] * 20 + [429]
+    assert create(bob) == 201

@@ -89,10 +89,12 @@ def test_download_returns_bytes(fake_s3: MagicMock) -> None:
     fake_body.read.return_value = b"%PDF-1.4 fake"
     fake_s3.get_object.return_value = {"Body": fake_body}
 
-    out = r2_client.download("pending/abc.pdf")
+    out = r2_client.download("pending/abc.pdf", max_bytes=25)
     assert out == b"%PDF-1.4 fake"
     fake_s3.get_object.assert_called_once()
     assert fake_s3.get_object.call_args.kwargs["Key"] == "pending/abc.pdf"
+    # One byte over is enough to know it is too big, without holding it all.
+    fake_body.read.assert_called_once_with(26)
 
 
 def test_upload_bytes_calls_put_object(fake_s3: MagicMock) -> None:

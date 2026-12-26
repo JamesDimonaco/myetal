@@ -206,9 +206,8 @@ async def email_share_link(
     cap-skipped, or failed at Resend is deliberately not observable (no
     delivery / recipient oracle). The body content is fixed apart from the
     share name, so the endpoint can't carry attacker-controlled text. The
-    slowapi per-IP limit is a blunt backstop (web traffic arrives via one
-    proxy egress IP); the real brakes are the per-recipient and per-share
-    rolling caps in the email service.
+    slowapi per-IP limit is a backstop; the real brakes are the
+    per-recipient and per-share rolling caps in the email service.
     """
     share, was_tombstoned = await share_service.get_public_share_with_tombstone(db, short_code)
     share = _get_live_share_or_raise(share, was_tombstoned)

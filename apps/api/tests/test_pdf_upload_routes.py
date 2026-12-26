@@ -13,14 +13,20 @@ want every test to depend on poppler-utils — there's a dedicated
 
 from __future__ import annotations
 
+import asyncio
+import uuid
 from collections.abc import Iterator
+from datetime import UTC, datetime
+from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import insert, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from myetal_api.api.routes import shares as shares_routes
+from myetal_api.models import Share, ShareItem
 from myetal_api.schemas.share import ShareCreate
 from myetal_api.services import share as share_service
 from tests.conftest import make_user, signed_jwt
@@ -237,6 +243,140 @@ async def test_record_pdf_upload_happy_path(
 
     # Presign was consumed (single-use).
     assert file_key not in shares_routes._presign_cache
+
+
+async def test_record_pdf_upload_does_not_block_other_requests(
+    api_client: TestClient,
+    db_session: AsyncSession,
+    mock_r2: MagicMock,
+    mock_thumb: MagicMock,
+) -> None:
+    """Storage calls and the thumbnail take seconds. Run on the event loop,
+    they freeze the API for everybody."""
+    on_loop: list[str] = []
+
+    def spy(name: str, result: object = None):  # type: ignore[no-untyped-def]
+        def call(*_args: object, **_kwargs: object) -> object:
+            try:
+                asyncio.get_running_loop()
+                on_loop.append(name)
+            except RuntimeError:
+                pass
+            return result
+
+        return call
+
+    def spy_download(key: str, max_bytes: int) -> object:
+        # One PDF at a time, so a few big ones can't use up the memory.
+        assert shares_routes._pdf_lock.locked()
+        return spy("download", b"%PDF-1.4 fake-bytes")(key)
+
+    mock_r2.download.side_effect = spy_download
+    mock_r2.upload_bytes.side_effect = spy("upload_bytes")
+    mock_r2.move_object.side_effect = spy("move_object")
+    mock_r2.delete.side_effect = spy("delete")
+    mock_thumb.generate_first_page_jpeg.side_effect = spy("thumbnail", b"jpeg")
+
+    share_id, token = await _make_share(db_session)
+
+    async def record() -> int:
+        file_key = await _issue_presign(api_client, share_id, token)
+        return api_client.post(
+            f"/shares/{share_id}/items/record-pdf-upload",
+            json={"file_key": file_key, "copyright_ack": True, "title": "P"},
+            headers={"Authorization": f"Bearer {token}"},
+        ).status_code
+
+    assert await record() == 201
+    mock_r2.download.side_effect = spy("download", b"not a pdf")
+    assert await record() == 415
+
+    assert mock_r2.delete.called and mock_r2.move_object.called
+    assert on_loop == []
+
+
+async def _change_share_during_thumbnail(
+    monkeypatch: pytest.MonkeyPatch, db: AsyncSession, statement: Any
+) -> None:
+    """Run ``statement`` while the upload is off making its thumbnail."""
+
+    async def to_thread(func: Any, *args: Any, **kwargs: Any) -> Any:
+        if func is shares_routes.pdf_thumb.generate_first_page_jpeg:
+            await db.execute(statement, execution_options={"synchronize_session": False})
+            await db.commit()
+        return func(*args, **kwargs)
+
+    monkeypatch.setattr(shares_routes.asyncio, "to_thread", to_thread)
+
+
+async def test_record_pdf_upload_stops_if_the_share_is_deleted_meanwhile(
+    api_client: TestClient,
+    db_session: AsyncSession,
+    mock_r2: MagicMock,
+    mock_thumb: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    share_id, token = await _make_share(db_session)
+    file_key = await _issue_presign(api_client, share_id, token)
+    await _change_share_during_thumbnail(
+        monkeypatch,
+        db_session,
+        update(Share).where(Share.id == uuid.UUID(share_id)).values(deleted_at=datetime.now(UTC)),
+    )
+
+    r = api_client.post(
+        f"/shares/{share_id}/items/record-pdf-upload",
+        json={"file_key": file_key, "copyright_ack": True, "title": "P"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert r.status_code == 410
+    mock_r2.move_object.assert_not_called()
+
+
+async def test_record_pdf_upload_goes_after_items_added_meanwhile(
+    api_client: TestClient,
+    db_session: AsyncSession,
+    mock_r2: MagicMock,
+    mock_thumb: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    share_id, token = await _make_share(db_session)
+    file_key = await _issue_presign(api_client, share_id, token)
+    await _change_share_during_thumbnail(
+        monkeypatch,
+        db_session,
+        insert(ShareItem).values(share_id=uuid.UUID(share_id), position=0, title="Other"),
+    )
+
+    r = api_client.post(
+        f"/shares/{share_id}/items/record-pdf-upload",
+        json={"file_key": file_key, "copyright_ack": True, "title": "P"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert r.status_code == 201
+    assert r.json()["position"] == 1
+
+
+async def test_upload_url_refuses_a_full_share(
+    api_client: TestClient, db_session: AsyncSession, mock_r2: MagicMock
+) -> None:
+    """A share over the limit can't be saved in the editor."""
+    share_id, token = await _make_share(db_session)
+    await db_session.execute(
+        insert(ShareItem),
+        [{"share_id": uuid.UUID(share_id), "position": n, "title": "t"} for n in range(500)],
+    )
+    await db_session.commit()
+    db_session.expire_all()
+
+    r = api_client.post(
+        f"/shares/{share_id}/items/upload-url",
+        json={"filename": "p.pdf", "mime_type": "application/pdf", "size_bytes": 1},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert r.status_code == 400
 
 
 async def test_record_pdf_upload_rejects_non_pdf_magic(

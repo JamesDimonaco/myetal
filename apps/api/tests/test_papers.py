@@ -23,7 +23,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from myetal_api.api.deps import get_current_user
 from myetal_api.core.database import get_db
 from myetal_api.main import app
+from myetal_api.models import User
 from myetal_api.services import papers as papers_service
+from tests.conftest import auth_headers
 from tests.conftest import make_user as _make_user_helper
 
 
@@ -313,3 +315,27 @@ def test_search_requires_auth() -> None:
     with TestClient(app) as client:
         response = client.get("/papers/search", params={"q": "anything"})
     assert response.status_code == 401
+
+
+async def test_paper_calls_are_limited_per_user(
+    api_client: TestClient, db_session: AsyncSession
+) -> None:
+    _install_handler(lambda _request: httpx.Response(404))
+    alice, bob = [
+        await _make_user_helper(db_session, email=f"{n}@example.com", name=n) for n in ("a", "b")
+    ]
+
+    def lookup(user: User) -> int:
+        return api_client.post(
+            "/papers/lookup", json={"identifier": "10.1/x"}, headers=auth_headers(user)
+        ).status_code
+
+    def search(user: User) -> int:
+        return api_client.get(
+            "/papers/search", params={"q": "x"}, headers=auth_headers(user)
+        ).status_code
+
+    for call in (lookup, search):
+        assert 429 not in {call(alice) for _ in range(60)}
+        assert call(alice) == 429
+        assert call(bob) != 429

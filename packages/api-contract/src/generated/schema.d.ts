@@ -386,7 +386,7 @@ export interface paths {
         };
         /**
          * List Sitemap Shares
-         * @description Return `[{short_code, updated_at}]` for every discoverable share.
+         * @description Return `[{short_code, updated_at, owner_slug}]` for every discoverable share.
          *
          *     Used by the Next.js frontend to build /sitemap.xml. No auth required;
          *     the data is already public on the share pages themselves. Rate-limited
@@ -487,9 +487,8 @@ export interface paths {
          *     cap-skipped, or failed at Resend is deliberately not observable (no
          *     delivery / recipient oracle). The body content is fixed apart from the
          *     share name, so the endpoint can't carry attacker-controlled text. The
-         *     slowapi per-IP limit is a blunt backstop (web traffic arrives via one
-         *     proxy egress IP); the real brakes are the per-recipient and per-share
-         *     rolling caps in the email service.
+         *     slowapi per-IP limit is a backstop; the real brakes are the
+         *     per-recipient and per-share rolling caps in the email service.
          */
         post: operations["email_share_link_public_c__short_code__email_post"];
         delete?: never;

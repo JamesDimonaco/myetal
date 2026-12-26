@@ -7,14 +7,36 @@ counter, so 5/min across 4 workers is effectively 20/min.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+
 from fastapi import Request
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 
-# Per-IP key. When we put this behind Caddy we rely on Caddy forwarding the
-# real client IP via X-Forwarded-For; uvicorn translates that into the request
-# scope `client` tuple when started with --proxy-headers (see DEPLOY.md).
-limiter = Limiter(key_func=get_remote_address)
+from myetal_api.core.config import settings
+
+
+def client_ip(request: Request) -> str:
+    """The visitor's address, for per-IP limits.
+
+    Browser calls come through the web app, so the connection is always from
+    Vercel. The web app sends the visitor's address, signed so nobody else can
+    make one up (see ``apps/web/src/lib/client-ip.ts``). For direct calls,
+    Railway sets ``X-Real-IP``. ``X-Forwarded-For`` is not used because callers
+    can write their own.
+    """
+    ip = request.headers.get("x-client-ip")
+    secret = settings.better_auth_secret.get_secret_value()
+    if ip and secret:
+        expected = hmac.new(secret.encode(), f"client-ip:{ip}".encode(), hashlib.sha256)
+        signature = request.headers.get("x-client-ip-signature", "")
+        if hmac.compare_digest(signature.encode(), expected.hexdigest().encode()):
+            return ip
+    return request.headers.get("x-real-ip") or get_remote_address(request)
+
+
+limiter = Limiter(key_func=client_ip)
 
 
 def authed_user_key(request: Request) -> str:
@@ -32,7 +54,7 @@ def authed_user_key(request: Request) -> str:
         user_id = getattr(user, "id", None)
         if user_id is not None:
             return f"user:{user_id}"
-    return get_remote_address(request)
+    return client_ip(request)
 
 
 # Anonymous read of public share endpoints. Cloudflare is DNS-only on
@@ -51,11 +73,9 @@ REPORT_LIMIT = "3/hour"
 FEEDBACK_LIMIT = "5/hour"
 
 # Anonymous "email me this collection" sends — per
-# conference-core-simplification §9. This per-IP layer is a blunt backstop
-# only: the web app proxies anonymous POSTs through a single Vercel egress
-# IP, so every web visitor shares one counter here. The real abuse caps
-# (per-recipient + per-share, rolling 24h) live in `services/email.py`
-# next to the send path.
+# conference-core-simplification §9. A backstop: people on one venue network
+# share an IP. The real abuse caps (per-recipient + per-share, rolling 24h)
+# live in `services/email.py` next to the send path.
 SHARE_EMAIL_LIMIT = "10/hour"
 
 # Public share search — tighter than ANON_READ_LIMIT because search hits
@@ -74,3 +94,6 @@ BROWSE_LIMIT = "30/minute"
 # much more generous than BROWSE_LIMIT.  The tag table is tiny and the queries
 # are GIN/usage-count index lookups, so even at 120/min the load is trivial.
 TAG_AUTOCOMPLETE_LIMIT = "120/minute"
+
+# Crossref and OpenAlex calls, per user. Search runs as people type.
+PAPER_LOOKUP_LIMIT = "60/minute"

@@ -7,9 +7,10 @@ to a real user account in the access logs.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, Request, status
 
 from myetal_api.api.deps import CurrentUser
+from myetal_api.core.rate_limit import PAPER_LOOKUP_LIMIT, authed_user_key, limiter
 from myetal_api.schemas.papers import (
     PaperLookupRequest,
     PaperMetadata,
@@ -21,7 +22,10 @@ router = APIRouter(prefix="/papers", tags=["papers"])
 
 
 @router.post("/lookup", response_model=PaperMetadata)
-async def lookup_paper(body: PaperLookupRequest, _user: CurrentUser) -> PaperMetadata:
+@limiter.limit(PAPER_LOOKUP_LIMIT, key_func=authed_user_key)
+async def lookup_paper(
+    request: Request, body: PaperLookupRequest, _user: CurrentUser
+) -> PaperMetadata:
     try:
         return await papers_service.lookup_doi(body.identifier)
     except ValueError as exc:
@@ -40,7 +44,9 @@ async def lookup_paper(body: PaperLookupRequest, _user: CurrentUser) -> PaperMet
 
 
 @router.get("/search", response_model=PaperSearchResponse)
+@limiter.limit(PAPER_LOOKUP_LIMIT, key_func=authed_user_key)
 async def search_papers(
+    request: Request,
     _user: CurrentUser,
     q: str = Query(..., min_length=1, max_length=500, description="Free-text query"),
     limit: int = Query(10, ge=1, le=25),
