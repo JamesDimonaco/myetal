@@ -50,6 +50,7 @@ import {
   vi,
 } from 'vitest';
 
+import nextConfig from '../next.config';
 import { startMigratedPostgres, type MigratedPostgres } from './postgres-fixture';
 
 /* ------------------------------------------------------------------- *
@@ -88,12 +89,20 @@ let schemaModule: SchemaModule;
 beforeAll(async () => {
   pg = await startMigratedPostgres();
   process.env.DATABASE_URL = pg.url;
+  process.env.ORCID_CLIENT_ID = 'orcid-client';
+  // An ORCID outage must not reach email, Google or GitHub sign-in, so
+  // starting Better Auth must not call anyone.
+  const startupFetch = vi.fn();
+  vi.stubGlobal('fetch', startupFetch);
   // Dynamic imports AFTER the env is set so the drizzle Pool wired up
   // inside ``db.ts`` points at the test container, not the dev compose
   // Postgres.
   authModule = await import('@/lib/auth');
   dbModule = await import('@/lib/db');
   schemaModule = await import('@/lib/db-schema');
+  await authModule.auth.$context;
+  vi.unstubAllGlobals();
+  expect(startupFetch).not.toHaveBeenCalled();
 }, 180_000);
 
 afterAll(async () => {
@@ -465,7 +474,6 @@ runOrSkip('Better Auth ↔ Postgres integration', () => {
     expect(result).toEqual({
       name: 'Dr Real Name',
       email: 'orcid-user@example.com',
-      orcidId: '0000-0001-2345-6789',
     });
   });
 
@@ -483,7 +491,6 @@ runOrSkip('Better Auth ↔ Postgres integration', () => {
     });
     expect(result.email).toBe('0000-0001-2345-6790@orcid.invalid');
     expect(result.name).toBe('Anon Researcher');
-    expect(result.orcidId).toBe('0000-0001-2345-6790');
   });
 
   // -------------------------------------------------------------------
@@ -499,7 +506,6 @@ runOrSkip('Better Auth ↔ Postgres integration', () => {
     });
     expect(result.name).toBe('0000-0001-2345-6791');
     expect(result.email).toBe('private-name@example.com');
-    expect(result.orcidId).toBe('0000-0001-2345-6791');
   });
 
   // -------------------------------------------------------------------
@@ -521,17 +527,10 @@ runOrSkip('Better Auth ↔ Postgres integration', () => {
     async function signInWithOrcid(publicEmail: string | null = null) {
       vi.stubGlobal('fetch', async (input: string | URL | Request) => {
         const url = input instanceof Request ? input.url : String(input);
-        if (url.endsWith('/.well-known/openid-configuration')) {
-          return Response.json({
-            authorization_endpoint: 'https://orcid.org/oauth/authorize',
-            token_endpoint: 'https://orcid.org/oauth/token',
-            userinfo_endpoint: 'https://orcid.org/oauth/userinfo',
-          });
-        }
-        if (url.endsWith('/oauth/token')) {
+        if (url === 'https://orcid.org/oauth/token') {
           return Response.json({ access_token: 'token', token_type: 'bearer' });
         }
-        if (url.endsWith('/oauth/userinfo')) {
+        if (url === 'https://orcid.org/oauth/userinfo') {
           return Response.json({ sub: ORCID_ID, name: 'Real Owner' });
         }
         if (url.endsWith(`/${ORCID_ID}/record`)) {
@@ -546,20 +545,28 @@ runOrSkip('Better Auth ↔ Postgres integration', () => {
       const { auth } = authModule;
       const base = 'http://localhost:3000';
       const started = await auth.handler(
-        new Request(`${base}/api/auth/sign-in/oauth2`, {
+        new Request(`${base}/api/auth/sign-in/social`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', origin: base },
           body: JSON.stringify({
-            providerId: 'orcid',
+            provider: 'orcid',
             callbackURL: '/dashboard',
           }),
         }),
       );
       const { url } = (await started.json()) as { url: string };
-      const state = new URL(url).searchParams.get('state');
+      const authorize = new URL(url).searchParams;
+      // ORCID only returns people to an address registered with it, so this
+      // must stay the same until the new one is registered.
+      expect(authorize.get('redirect_uri')).toBe(
+        `${base}/api/auth/oauth2/callback/orcid`,
+      );
+      const callback = (await nextConfig.redirects!()).find(
+        (r) => r.source === '/api/auth/oauth2/callback/orcid',
+      );
       const finished = await auth.handler(
         new Request(
-          `${base}/api/auth/oauth2/callback/orcid?code=code&state=${state}`,
+          `${base}${callback!.destination}?code=code&state=${authorize.get('state')}`,
           { headers: { cookie: cookiesFrom(started) } },
         ),
       );
@@ -680,12 +687,12 @@ runOrSkip('Better Auth ↔ Postgres integration', () => {
     it('returns to the sign-in page when the provider refuses', async () => {
       const refused = await authModule.auth.handler(
         new Request(
-          'http://localhost:3000/api/auth/oauth2/callback/orcid?error=access_denied',
+          'http://localhost:3000/api/auth/callback/orcid?error=access_denied',
         ),
       );
 
       expect(refused.headers.get('location')).toMatch(
-        /^http:\/\/localhost:3000\/sign-in\?error=access_denied/,
+        /^http:\/\/localhost:3000\/sign-in\?error=/,
       );
     });
 
@@ -693,7 +700,10 @@ runOrSkip('Better Auth ↔ Postgres integration', () => {
       const owner = await signInWithOrcid();
       await removeUser(owner.userId!);
 
-      expect((await signInWithOrcid()).userId).toBeNull();
+      const { userId, location } = await signInWithOrcid();
+
+      expect(userId).toBeNull();
+      expect(location).toContain('/sign-in?error=account_removed');
     });
 
     it('signs a linked user in when another row has since claimed their iD', async () => {

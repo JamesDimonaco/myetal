@@ -16,7 +16,8 @@
  *   the per-resource ``fields`` mapping in ``./auth.ts`` translates.
  *
  * If a Better Auth upgrade adds a column, add it here AND in the
- * Alembic migration; there is no auto-drift detection.
+ * Alembic migration. Better Auth refuses to run if it is missing here, but
+ * nothing checks the database, so the migration must be live first.
  */
 
 import {
@@ -151,6 +152,9 @@ export const jwks = pgTable('jwks', {
   publicKey: text('public_key').notNull(),
   privateKey: text('private_key').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+  alg: text('alg'),
+  crv: text('crv'),
 });
 
 export const schema = { users, session, account, verification, jwks };

@@ -21,6 +21,12 @@ const nextConfig: NextConfig = {
         destination: '/dashboard/feedback',
         permanent: true,
       },
+      {
+        // The address registered with ORCID; see ``redirectURI`` in auth.ts.
+        source: '/api/auth/oauth2/callback/orcid',
+        destination: '/api/auth/callback/orcid',
+        permanent: false,
+      },
     ];
   },
   async headers() {

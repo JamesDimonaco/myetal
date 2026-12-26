@@ -18,13 +18,7 @@ function safeReturnTo(raw: string | null): string {
   return raw;
 }
 
-/**
- * OAuth buttons (Google + GitHub + ORCID).
- *
- * Google and GitHub use BA's built-in social provider client; ORCID
- * uses the genericOAuth client which redirects to
- * ``/api/auth/sign-in/oauth2`` with ``providerId=orcid``.
- */
+/** OAuth buttons (Google + GitHub + ORCID). */
 export function OAuthButtons({
   returnTo: rawReturnTo,
   highlightOrcid = false,
@@ -37,7 +31,7 @@ export function OAuthButtons({
     null,
   );
 
-  async function startSocial(provider: 'google' | 'github') {
+  async function startSocial(provider: 'google' | 'github' | 'orcid') {
     setPending(provider);
     await authClient.signIn.social({ provider, callbackURL });
     // signIn.social performs a top-level redirect; the function
@@ -46,16 +40,10 @@ export function OAuthButtons({
     setPending(null);
   }
 
-  async function startOrcid() {
-    setPending('orcid');
-    await authClient.signIn.oauth2({ providerId: 'orcid', callbackURL });
-    setPending(null);
-  }
-
   const orcidButton = (
     <button
       type="button"
-      onClick={startOrcid}
+      onClick={() => startSocial('orcid')}
       disabled={pending !== null}
       className={
         highlightOrcid

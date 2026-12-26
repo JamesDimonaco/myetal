@@ -15,7 +15,7 @@
  * * ``emailVerification`` — soft v1 (sent, not gated).
  * * ``trustedOrigins`` — localhost in dev, ``BETTER_AUTH_URL`` in prod.
  *
- * Pinned to ``better-auth ~1.6.9``.
+ * Pinned to ``better-auth ~1.7.32``.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -27,7 +27,11 @@ import { genericOAuth, jwt } from 'better-auth/plugins';
 import { eq } from 'drizzle-orm';
 import { Resend } from 'resend';
 
-import { pickOrcidSignUpEmail, settleOrcidOwnership } from './auth-orcid-claim';
+import {
+  pickOrcidSignUpEmail,
+  recordOrcidOwner,
+  settleOrcidOwnership,
+} from './auth-orcid-claim';
 import { fetchPublicOrcidEmail } from './auth-orcid-public';
 import { db } from './db';
 import { account, jwks, session, users, verification } from './db-schema';
@@ -136,19 +140,8 @@ const trustedOrigins =
       ];
 
 // ---- ORCID provider config (sandbox toggle) -------------------------------
-// Sandbox toggle for the dev environment. Production uses the live
-// ORCID OIDC discovery URL; sandbox endpoints are explicit because
-// ORCID's sandbox does NOT publish a discovery document.
-const orcidUseSandbox = process.env.ORCID_USE_SANDBOX === 'true';
-const orcidEndpoints = orcidUseSandbox
-  ? {
-      authorizationUrl: 'https://sandbox.orcid.org/oauth/authorize',
-      tokenUrl: 'https://sandbox.orcid.org/oauth/token',
-      userInfoUrl: 'https://sandbox.orcid.org/oauth/userinfo',
-    }
-  : {
-      discoveryUrl: 'https://orcid.org/.well-known/openid-configuration',
-    };
+const ORCID_HOST =
+  process.env.ORCID_USE_SANDBOX === 'true' ? 'sandbox.orcid.org' : 'orcid.org';
 
 async function refuseRemovedUser({ userId }: { userId: string }): Promise<void> {
   const [row] = await db
@@ -277,15 +270,22 @@ export const auth = betterAuth({
     // ``done/better-auth-orcid-flow.md``).
     accountLinking: {
       enabled: true,
-      // Allow EXPLICIT linking via authenticated /oauth2/link calls
+      // Allow EXPLICIT linking via authenticated /link-social calls
       // (a profile-screen feature we may build later) but disable
       // IMPLICIT linking on plain sign-in. ``handleOAuthUserInfo``
       // checks both flags; this one shuts the auto-link path.
+      // Linking ORCID would also need ``trustedProviders``, because ORCID
+      // doesn't return an email. Check what that opens up first.
       disableImplicitLinking: true,
     },
   },
   verification: {},
-  databaseHooks: { session: { create: { before: refuseRemovedUser } } },
+  // Better Auth won't copy ``orcidId`` from the provider's profile, because
+  // the field is ``input: false``. Keep it that way: users could set it.
+  databaseHooks: {
+    account: { create: { after: recordOrcidOwner } },
+    session: { create: { before: refuseRemovedUser } },
+  },
 
   // ---- Cookie name -------------------------------------------------------
   // Locked decision: ``myetal_session`` (replaces the legacy
@@ -388,12 +388,24 @@ export const auth = betterAuth({
           providerId: 'orcid',
           clientId: process.env.ORCID_CLIENT_ID ?? '',
           clientSecret: process.env.ORCID_CLIENT_SECRET ?? '',
-          ...orcidEndpoints,
+          // Set by hand, not with ``discoveryUrl``: Better Auth 1.7 fetches
+          // that at startup with no time limit, so a slow ORCID would hang
+          // every kind of sign-in.
+          authorizationUrl: `https://${ORCID_HOST}/oauth/authorize`,
+          tokenUrl: `https://${ORCID_HOST}/oauth/token`,
+          userInfoUrl: `https://${ORCID_HOST}/oauth/userinfo`,
+          accountSubject: ({ profile }) => profile.sub ?? '',
+          // The callback address registered with ORCID. ``next.config.ts``
+          // forwards it to where Better Auth 1.7 listens. Drop both once
+          // ``/api/auth/callback/orcid`` is registered.
+          redirectURI: `${BA_URL}/api/auth/oauth2/callback/orcid`,
+          // Off, as in 1.6: ORCID does not say that it supports PKCE.
+          pkce: false,
           // `/authenticate` works for both ORCID Public API and Member API
           // clients. The previous `/read-limited` scope is Member-only —
           // requesting it from a Public API client returns
           // "invalid_request: one of the provided scopes is not allowed".
-          // We only need the ORCID iD itself (BA writes it to users.orcid_id);
+          // We only need the ORCID iD itself (``recordOrcidOwner`` saves it);
           // works are fetched separately via services/orcid_client.py against
           // the public ORCID API.
           scopes: ['openid', '/authenticate'],
@@ -413,7 +425,7 @@ export const auth = betterAuth({
  */
 export async function mapOrcidProfileToUser(
   profile: Record<string, unknown>,
-): Promise<{ name: string; email: string | undefined; orcidId: string | undefined }> {
+): Promise<{ name: string; email: string | undefined }> {
   const orcidId =
     typeof profile.sub === 'string'
       ? profile.sub
@@ -460,9 +472,5 @@ export async function mapOrcidProfileToUser(
     return combined.length > 0 ? combined : null;
   })();
   const name = nameFromProfile ?? (orcidId || 'ORCID user');
-  return {
-    name,
-    email,
-    orcidId: orcidId || undefined,
-  };
+  return { name, email };
 }
