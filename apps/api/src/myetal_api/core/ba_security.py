@@ -26,6 +26,10 @@ Security posture (Phase 1 hardening — see ticket):
   fetch. This prevents a single transient JWKS outage from 401-storming
   every request. After 30 minutes of consecutive failures we surface
   the error.
+* **Refetches are spaced out.** The fetch blocks the only worker, and
+  anyone can send a token with a made-up ``kid``. While we hold a usable
+  document we fetch at most once every 30 seconds, so a new signing key
+  can take that long to be accepted.
 """
 
 from __future__ import annotations
@@ -49,6 +53,7 @@ _JWKS_FRESH_TTL_SECONDS = 600
 # JWKS document while live fetches are failing. Beyond this we give up
 # and propagate the fetch error.
 _JWKS_STALE_GRACE_SECONDS = 30 * 60
+_JWKS_REFETCH_COOLDOWN_SECONDS = 30
 
 # Fresh cache (TTL-bounded). On expiry the entry vanishes; a successful
 # refetch repopulates it.
@@ -58,6 +63,7 @@ _jwks_fresh: TTLCache[str, dict[str, Any]] = TTLCache(maxsize=4, ttl=_JWKS_FRESH
 # at read time.
 _jwks_last_known: dict[str, dict[str, Any]] = {}
 _jwks_last_fetched_at: dict[str, float] = {}
+_jwks_last_attempt_at: dict[str, float] = {}
 
 _logger = logging.getLogger(__name__)
 
@@ -94,9 +100,11 @@ def _fetch_jwks(force: bool = False) -> dict[str, Any]:
 
     Resolution order on each call:
     1. If ``force=False`` and the fresh cache has the URL, return it.
-    2. Otherwise hit the network. On 2xx, refresh both caches and
+    2. If we tried the network within the cooldown and the last-known-good
+       copy is still usable, return that.
+    3. Otherwise hit the network. On 2xx, refresh both caches and
        return the new document.
-    3. On any network error: if a last-known-good copy exists and is
+    4. On any network error: if a last-known-good copy exists and is
        within ``_JWKS_STALE_GRACE_SECONDS`` of its original fetch,
        log a warning and return the stale copy. Otherwise propagate.
     """
@@ -105,6 +113,14 @@ def _fetch_jwks(force: bool = False) -> dict[str, Any]:
         cached = _jwks_fresh.get(url)
         if cached is not None:
             return cached
+
+    now = time.monotonic()
+    last = _jwks_last_known.get(url)
+    if last is not None and now - _jwks_last_fetched_at[url] > _JWKS_STALE_GRACE_SECONDS:
+        last = None
+    if last is not None and now - _jwks_last_attempt_at[url] < _JWKS_REFETCH_COOLDOWN_SECONDS:
+        return last
+    _jwks_last_attempt_at[url] = now
 
     try:
         # Synchronous on purpose — JWKS verification runs from a sync
@@ -119,13 +135,11 @@ def _fetch_jwks(force: bool = False) -> dict[str, Any]:
         resp.raise_for_status()
         doc = resp.json()
     except (httpx.HTTPError, ValueError) as exc:
-        last = _jwks_last_known.get(url)
-        last_fetched = _jwks_last_fetched_at.get(url, 0.0)
-        if last is not None and (time.monotonic() - last_fetched) <= _JWKS_STALE_GRACE_SECONDS:
+        if last is not None:
             _logger.warning(
                 "JWKS fetch failed (%s); serving stale-if-error copy (age=%.0fs, grace=%ds)",
                 exc,
-                time.monotonic() - last_fetched,
+                now - _jwks_last_fetched_at[url],
                 _JWKS_STALE_GRACE_SECONDS,
             )
             return last
@@ -142,9 +156,9 @@ def _fetch_jwks(force: bool = False) -> dict[str, Any]:
 def _key_for_kid(kid: str) -> Any:
     """Resolve a JWK -> a PyJWT verification key by ``kid``.
 
-    Tries the cached document first; on miss, refetches once (which
-    survives Better Auth's key rotation) and tries again. **Never**
-    falls back to "first key in the document" — every BA JWT carries a
+    Tries the cached document first; on miss, refetches (unless we did so
+    in the last 30 seconds) and tries again, which survives key rotation.
+    **Never** falls back to "first key in the document" — every BA JWT carries a
     ``kid`` and an unknown ``kid`` is a real failure, not something to
     paper over.
     """
@@ -215,3 +229,4 @@ def _reset_jwks_caches_for_tests() -> None:
     _jwks_fresh.clear()
     _jwks_last_known.clear()
     _jwks_last_fetched_at.clear()
+    _jwks_last_attempt_at.clear()

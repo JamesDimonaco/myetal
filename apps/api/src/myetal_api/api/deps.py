@@ -80,6 +80,14 @@ def _user_id_from_payload(payload: dict[str, object]) -> uuid.UUID:
         raise BetterAuthTokenError("malformed sub") from exc
 
 
+async def _load_active_user(db: AsyncSession, user_id: uuid.UUID) -> User | None:
+    """The user, unless their row is gone or an admin removed them."""
+    user = await db.get(User, user_id)
+    if user is None or user.deleted_at is not None:
+        return None
+    return user
+
+
 async def get_current_user(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
@@ -102,11 +110,10 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
 
-    user = await db.get(User, user_id)
+    user = await _load_active_user(db, user_id)
     if user is None:
-        # Token signature was valid but the user row is gone (admin
-        # deleted, fresh-start cutover ran). Treat as 401, same generic
-        # message — clients should treat it as "sign in again".
+        # The token is good but the user is not. Same generic message:
+        # clients should treat it as "sign in again".
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=_INVALID_SESSION_DETAIL,
@@ -137,7 +144,7 @@ async def get_current_user_optional(
         user_id = _user_id_from_payload(payload)
     except BetterAuthTokenError:
         return None
-    return await db.get(User, user_id)
+    return await _load_active_user(db, user_id)
 
 
 def is_effective_admin(user: User) -> bool:

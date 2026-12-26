@@ -11,7 +11,7 @@ import { useEffect } from 'react';
  * native app. The visible <a> in page.tsx is the third fallback.
  *
  * The URL is built server-side in page.tsx after validating the deep-link
- * scheme is one we own (myetal://, exp+myetal://, exp://). It cannot
+ * scheme is one we own (see lib/native-schemes.ts). It cannot
  * include arbitrary https origins, so this is a closed-redirect not an
  * open-redirect.
  */

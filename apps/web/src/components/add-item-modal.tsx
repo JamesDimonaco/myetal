@@ -957,6 +957,8 @@ function RepoKindPane({ onPick }: { onPick: (p: AddItemPayload) => void }) {
           setError("GitHub doesn't know that repo, or the URL didn't parse.");
         } else if (res.status === 400) {
           setError("That doesn't look like a GitHub repo URL.");
+        } else if (res.status === 401) {
+          setError('Your session has ended. Sign in again.');
         } else {
           setError('Lookup failed. Try again, or fill the fields manually.');
         }
