@@ -89,7 +89,18 @@ function parseAuthors(authors: string | null): JsonLdPerson[] | undefined {
 }
 
 function buildJsonLd(share: PublicShareResponse, siteUrl: string) {
-  const hasParts: JsonLdArticle[] = share.items.map((item) => {
+  const hasParts = share.items.map((item) => {
+    if (item.kind === 'repo') {
+      return {
+        '@type': 'SoftwareSourceCode',
+        name: item.title,
+        codeRepository: item.url ?? undefined,
+      };
+    }
+    if (item.kind !== 'paper') {
+      return { '@type': 'CreativeWork', name: item.title, url: item.url ?? undefined };
+    }
+
     const article: JsonLdArticle = {
       '@type': 'ScholarlyArticle',
       headline: item.title,
@@ -108,9 +119,8 @@ function buildJsonLd(share: PublicShareResponse, siteUrl: string) {
       article.identifier = [
         { '@type': 'PropertyValue', propertyID: 'DOI', value: item.doi },
       ];
-    }
-
-    if (item.scholar_url) {
+      article.url = `https://doi.org/${item.doi}`;
+    } else if (item.scholar_url) {
       article.url = item.scholar_url;
     }
 
@@ -140,6 +150,15 @@ function buildJsonLd(share: PublicShareResponse, siteUrl: string) {
   return ld;
 }
 
+/** For owners who wrote no description: say who shared it and what is in it. */
+function fallbackDescription({ owner_name, items }: PublicShareResponse): string {
+  const intro = owner_name ? `Shared by ${owner_name} on MyEtAl` : 'Shared on MyEtAl';
+  if (items.length === 0) return intro;
+  const titles = items.slice(0, 3).map((item) => item.title);
+  if (items.length > 3) titles.push(`and ${items.length - 3} more`);
+  return `${intro}: ${titles.join('; ')}`;
+}
+
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { code } = await params;
   const { share, gone } = await fetchPublicShare(code);
@@ -151,9 +170,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     };
   }
 
-  const description =
-    share.description?.trim() ||
-    `${formatItemCount(share.items.length)} shared via MyEtAl`;
+  const description = share.description?.trim() || fallbackDescription(share);
 
   const canonicalPath = `/c/${encodeURIComponent(code)}`;
 

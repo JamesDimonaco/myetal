@@ -7,6 +7,7 @@ export const metadata = {
   title: 'Demo',
   description:
     'A live, no-signup tour of MyEtAl. Edit a fake share on the left, watch the public scan view and QR update on the right.',
+  alternates: { canonical: '/demo' },
 };
 
 /**

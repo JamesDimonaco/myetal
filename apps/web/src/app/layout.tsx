@@ -26,11 +26,11 @@ try {
 
 export const metadata: Metadata = {
   title: {
-    default: 'MyEtAl — share your research with a QR',
+    default: 'Share research papers with a QR code — MyEtAl',
     template: '%s — MyEtAl',
   },
   description:
-    'Share a paper or a curated reading list with a single QR code. Built for researchers.',
+    'Share a paper, a reading list or a poster with one QR code. Whoever scans it gets a clean web page, with no app or sign-in needed. Built for researchers.',
   metadataBase: new URL(
     process.env.NEXT_PUBLIC_SITE_URL ?? 'https://myetal.app',
   ),

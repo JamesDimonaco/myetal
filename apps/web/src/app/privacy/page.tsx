@@ -1,8 +1,14 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { SiteFooter } from '@/components/site-footer';
 import { SectionHeading } from '@/components/ui/page-header';
 
-export const metadata = { title: 'Privacy Policy' };
+export const metadata: Metadata = {
+  title: 'Privacy Policy',
+  description:
+    'How MyEtAl handles your data: what we collect, the cookies and analytics we use, who processes it, and your rights to access, correct or delete it.',
+  alternates: { canonical: '/privacy' },
+};
 
 export default function PrivacyPage() {
   return (
