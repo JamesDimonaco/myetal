@@ -27,4 +27,13 @@ describe('sitemap', () => {
       ['https://myetal.app/u/bob', new Date('2026-04-01T00:00:00Z')],
     ]);
   });
+
+  // Harm prevented: search engines ignoring our dates because the home and
+  // privacy pages claim to have changed every hour.
+  it('gives no change date for pages we do not track', async () => {
+    const entries = await sitemap();
+    const undated = entries.filter((e) => !e.lastModified).map((e) => e.url);
+
+    expect(undated).toEqual(['https://myetal.app', 'https://myetal.app/privacy']);
+  });
 });

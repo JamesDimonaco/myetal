@@ -23,8 +23,8 @@ import {
 import { ApiError } from '@/lib/api';
 import { clientApi } from '@/lib/client-api';
 import type { RepoInfo } from '@/lib/github';
+import { extractDoi } from '@/lib/doi';
 import {
-  extractDoi,
   useLookupPaper,
   useSearchPapers,
 } from '@/lib/hooks/usePapers';

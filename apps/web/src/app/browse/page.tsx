@@ -53,6 +53,8 @@ export const metadata: Metadata = {
   title: 'Browse public collections',
   description:
     'Discover published reading lists, paper bundles, and project pages on MyEtAl.',
+  // Filter and sort links are views of this one page.
+  alternates: { canonical: '/browse' },
 };
 
 const FETCH_OPTIONS = { next: { revalidate: 300 } };

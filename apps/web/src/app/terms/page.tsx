@@ -2,7 +2,12 @@ import Link from 'next/link';
 import { SiteFooter } from '@/components/site-footer';
 import { SectionHeading } from '@/components/ui/page-header';
 
-export const metadata = { title: 'Terms of Service' };
+export const metadata = {
+  title: 'Terms of Service',
+  description:
+    'The rules for using MyEtAl: what you can share, what is not allowed, and the limits of our liability.',
+  alternates: { canonical: '/terms' },
+};
 
 export default function TermsPage() {
   return (

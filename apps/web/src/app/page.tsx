@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import { HomeBrowseSection } from '@/components/home-browse-section';
@@ -5,6 +6,7 @@ import { SavedSharesSection } from '@/components/saved-shares-section';
 import { SignOutButton } from '@/components/sign-out-button';
 import { SiteFooter } from '@/components/site-footer';
 import { avatarLabel, UserAvatar } from '@/components/user-avatar';
+import { serializeJsonLd } from '@/lib/json-ld';
 import { serverFetch } from '@/lib/server-api';
 import type { UserResponse } from '@/types/auth';
 
@@ -20,6 +22,19 @@ import type { UserResponse } from '@/types/auth';
  * Cache opt-out: must be per-request because the page personalises.
  */
 export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  alternates: { canonical: '/' },
+  openGraph: { siteName: 'MyEtAl', type: 'website', url: '/' },
+};
+
+// Tells Google the site's name, so results show "MyEtAl" and not the domain.
+const WEBSITE_JSON_LD = {
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: 'MyEtAl',
+  url: process.env.NEXT_PUBLIC_SITE_URL ?? 'https://myetal.app',
+};
 
 async function getCurrentUser(): Promise<UserResponse | null> {
   try {
@@ -38,6 +53,10 @@ export default async function LandingPage() {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-3xl flex-col px-4 py-8 sm:px-6 sm:py-16">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(WEBSITE_JSON_LD) }}
+      />
       <header className="flex items-center justify-between gap-3">
         <span className="font-serif text-xl tracking-tight text-ink">MyEtAl</span>
         <nav aria-label="Main" className="flex items-center gap-3 text-sm sm:gap-6">
