@@ -29,7 +29,7 @@ const share = {
   type: 'collection',
   updated_at: '2026-06-01T00:00:00Z',
   items: [
-    { id: '1', kind: 'paper', title: 'Paper A', doi: '10.1/a', scholar_url: 'https://scholar.google.com/scholar?q=a' },
+    { id: '1', kind: 'paper', title: 'Paper A', doi: '10.1000/a', scholar_url: 'https://scholar.google.com/scholar?q=a' },
     { id: '2', kind: 'repo', title: 'ada/engine', url: 'https://github.com/ada/engine' },
     { id: '3', kind: 'link', title: 'Lab site', url: 'https://example.org/' },
     { id: '4', kind: 'pdf', title: 'Handout' },
@@ -73,16 +73,18 @@ function findJsonLd(node: ReactNode): string | undefined {
   return findJsonLd(children);
 }
 
-it('labels each item in the structured data as what it is', async () => {
-  vi.mocked(api).mockResolvedValue(share);
-  const jsonLd = JSON.parse(findJsonLd(await PublicSharePage(props)) ?? '{}');
+async function partsFor(items: Partial<(typeof share.items)[number]>[]) {
+  vi.mocked(api).mockResolvedValue({ ...share, items });
+  return JSON.parse(findJsonLd(await PublicSharePage(props)) ?? '{}').hasPart;
+}
 
-  expect(jsonLd.hasPart).toEqual([
+it('labels each item in the structured data as what it is', async () => {
+  expect(await partsFor(share.items)).toEqual([
     {
       '@type': 'ScholarlyArticle',
       headline: 'Paper A',
-      identifier: [{ '@type': 'PropertyValue', propertyID: 'DOI', value: '10.1/a' }],
-      url: 'https://doi.org/10.1/a',
+      identifier: [{ '@type': 'PropertyValue', propertyID: 'DOI', value: '10.1000/a' }],
+      url: 'https://doi.org/10.1000/a',
     },
     {
       '@type': 'SoftwareSourceCode',
@@ -91,5 +93,20 @@ it('labels each item in the structured data as what it is', async () => {
     },
     { '@type': 'CreativeWork', name: 'Lab site', url: 'https://example.org/' },
     { '@type': 'CreativeWork', name: 'Handout' },
+  ]);
+});
+
+it('links to the paper however the owner typed its DOI', async () => {
+  const paper = { id: '1', kind: 'paper', title: 'Paper A', scholar_url: 'https://scholar.google.com/a' };
+  const parts = await partsFor([
+    { ...paper, doi: 'https://doi.org/10.1038/nature12373' },
+    { ...paper, id: '2', doi: 'doi:10.1038/nature12373' },
+    { ...paper, id: '3', doi: 'not a doi' },
+  ]);
+
+  expect(parts.map((p: { url: string }) => p.url)).toEqual([
+    'https://doi.org/10.1038/nature12373',
+    'https://doi.org/10.1038/nature12373',
+    'https://scholar.google.com/a',
   ]);
 });

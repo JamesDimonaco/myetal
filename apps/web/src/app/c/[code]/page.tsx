@@ -10,6 +10,7 @@ import { ShareSignupBar } from '@/components/share-signup-bar';
 import { SiteFooter } from '@/components/site-footer';
 import { TagChips } from '@/components/tag-chips';
 import { API_BASE_URL, ApiError, api } from '@/lib/api';
+import { extractDoi } from '@/lib/doi';
 import { formatItemCount, formatRelativeTime } from '@/lib/format';
 import { serializeJsonLd } from '@/lib/json-ld';
 import { lookupManyRepos, parseGithubUrl } from '@/lib/github';
@@ -115,11 +116,12 @@ function buildJsonLd(share: PublicShareResponse, siteUrl: string) {
       article.author = authors;
     }
 
-    if (item.doi) {
+    const doi = item.doi ? extractDoi(item.doi) : null;
+    if (doi) {
       article.identifier = [
-        { '@type': 'PropertyValue', propertyID: 'DOI', value: item.doi },
+        { '@type': 'PropertyValue', propertyID: 'DOI', value: doi },
       ];
-      article.url = `https://doi.org/${item.doi}`;
+      article.url = `https://doi.org/${doi}`;
     } else if (item.scholar_url) {
       article.url = item.scholar_url;
     }
